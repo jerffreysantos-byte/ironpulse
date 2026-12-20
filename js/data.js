@@ -720,6 +720,74 @@ export const CARDIO_MODALITIES = [
   { id: 'stairmaster', label: 'Escada / HIIT',   icon: '🔥', met: 9.0,  hasDistance: false }
 ];
 
+export const GOAL_PHASES = [
+  {
+    id: 'lean_bulk',
+    icon: '💪',
+    label: 'Ganho de Massa Magra',
+    short: 'Massa Magra',
+    tag: '+250 kcal • Lean Bulk',
+    desc: 'Superávit controlado para construir músculo seco minimizando ganho de gordura.',
+    kcalDelta: 250,
+    proteinPerKg: 2.1,
+    fatPerKg: 0.80,
+    weeklyKgRate: 0.25,
+    color: '#B8FF3B'
+  },
+  {
+    id: 'off_season',
+    icon: '🦍',
+    label: 'Em Off (Bulking)',
+    short: 'Em Off',
+    tag: '+500 kcal • Off-Season',
+    desc: 'Superávit agressivo, carbo alto e força máxima para máximo ganho de volume.',
+    kcalDelta: 500,
+    proteinPerKg: 2.0,
+    fatPerKg: 0.95,
+    weeklyKgRate: 0.48,
+    color: '#F59E0B'
+  },
+  {
+    id: 'cutting',
+    icon: '🔥',
+    label: 'Emagrecer / Definição',
+    short: 'Emagrecer',
+    tag: '-500 kcal • Cutting',
+    desc: 'Déficit estratégico com proteína alta para secar gordura blindando massa magra.',
+    kcalDelta: -500,
+    proteinPerKg: 2.3,
+    fatPerKg: 0.65,
+    weeklyKgRate: -0.50,
+    color: '#EF4444'
+  },
+  {
+    id: 'recomp',
+    icon: '⚖️',
+    label: 'Recomposição Corporal',
+    short: 'Recomposição',
+    tag: '-120 kcal • Recomp',
+    desc: 'Ajuste fino para reduzir gordura e ganhar densidade muscular simultaneamente.',
+    kcalDelta: -120,
+    proteinPerKg: 2.2,
+    fatPerKg: 0.75,
+    weeklyKgRate: -0.10,
+    color: '#38BDF8'
+  },
+  {
+    id: 'strength',
+    icon: '🏋️',
+    label: 'Força Máxima',
+    short: 'Força',
+    tag: '+220 kcal • Powerbuilding',
+    desc: 'Energia alta e foco em progressão de carga nos exercícios compostos.',
+    kcalDelta: 220,
+    proteinPerKg: 2.0,
+    fatPerKg: 0.90,
+    weeklyKgRate: 0.20,
+    color: '#A78BFA'
+  }
+];
+
 export const SET_TYPES = [
   { id: 'working',    label: 'Trabalho',   short: 'T',  badge: 'badge-lime' },
   { id: 'warmup',     label: 'Aquecimento',short: 'W',  badge: 'badge-amber' },

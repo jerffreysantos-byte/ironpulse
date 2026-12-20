@@ -1,61 +1,75 @@
 // ============================================================================
 // IRONPULSE — Motor de Cálculos (TMB/GET, Ciclagem, Progressão, Fadiga, Troca)
 // ============================================================================
-import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES } from './data.js';
+import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES } from './data.js';
 
 export function getExerciseById(id) {
   return EXERCISES.find((e) => e.id === id) || EXERCISES[0];
 }
 
-// 1) Cálculo Biométrico (Mifflin-St Jeor + Fator de Atividade + Objetivo)
+export function getPhaseById(goalId) {
+  const alias = { hypertrophy: 'lean_bulk', fat_loss: 'cutting' };
+  const norm = alias[goalId] || goalId || 'lean_bulk';
+  return GOAL_PHASES.find((g) => g.id === norm) || GOAL_PHASES[0];
+}
+
+// 1) Cálculo Biométrico Profissional (Katch-McArdle se informar BF%, senão Mifflin-St Jeor)
 export function calculateMetabolics(profile) {
   const age = Number(profile.age) || 28;
   const weight = Number(profile.weightKg) || 78;
+  const targetWeight = Number(profile.targetWeightKg) || weight;
   const height = Number(profile.heightCm) || 176;
   const days = Number(profile.daysPerWeek) || 5;
+  const bf = Number(profile.bodyFatPct) > 3 && Number(profile.bodyFatPct) < 60
+    ? Number(profile.bodyFatPct)
+    : null;
 
-  const bmr = Math.round(
-    10 * weight + 6.25 * height - 5 * age + (profile.sex === 'F' ? -161 : 5)
-  );
+  const leanMassKg = bf !== null ? Math.round(weight * (1 - bf / 100) * 10) / 10 : null;
+  const fatMassKg = bf !== null ? Math.round((weight - leanMassKg) * 10) / 10 : null;
+  const bmi = Math.round((weight / Math.pow(height / 100, 2)) * 10) / 10;
+
+  let bmr;
+  let formulaUsed;
+  if (leanMassKg !== null) {
+    bmr = Math.round(370 + 21.6 * leanMassKg);
+    formulaUsed = 'Katch-McArdle (Massa Magra)';
+  } else {
+    bmr = Math.round(10 * weight + 6.25 * height - 5 * age + (profile.sex === 'F' ? -161 : 5));
+    formulaUsed = 'Mifflin-St Jeor';
+  }
 
   const actMult = days <= 2 ? 1.375 : days <= 4 ? 1.50 : days <= 5 ? 1.58 : 1.68;
   const tdee = Math.round(bmr * actMult);
+  const phase = getPhaseById(profile.goal);
 
-  let kcalDelta = 0;
-  let proteinPerKg = 2.0;
-  let fatPerKg = 0.8;
+  const targetCalories = Math.max(1350, Math.round(tdee + phase.kcalDelta));
+  const proteinG = Math.round(weight * phase.proteinPerKg);
+  const fatG = Math.round(weight * phase.fatPerKg);
+  const carbsG = Math.max(70, Math.round((targetCalories - proteinG * 4 - fatG * 9) / 4));
+  const waterMl = Math.round(weight * (phase.id === 'off_season' ? 45 : 40));
 
-  switch (profile.goal) {
-    case 'hypertrophy':
-      kcalDelta = 280;
-      proteinPerKg = 2.0;
-      fatPerKg = 0.85;
-      break;
-    case 'fat_loss':
-      kcalDelta = -450;
-      proteinPerKg = 2.25;
-      fatPerKg = 0.70;
-      break;
-    case 'strength':
-      kcalDelta = 200;
-      proteinPerKg = 2.0;
-      fatPerKg = 0.90;
-      break;
-    case 'recomp':
-    default:
-      kcalDelta = -120;
-      proteinPerKg = 2.2;
-      fatPerKg = 0.75;
-      break;
+  const diffKg = Math.round((targetWeight - weight) * 10) / 10;
+  let etaWeeks = null;
+  if (Math.abs(diffKg) >= 0.5 && Math.sign(diffKg) === Math.sign(phase.weeklyKgRate)) {
+    etaWeeks = Math.max(1, Math.round(Math.abs(diffKg / phase.weeklyKgRate)));
   }
 
-  const targetCalories = Math.max(1400, Math.round(tdee + kcalDelta));
-  const proteinG = Math.round(weight * proteinPerKg);
-  const fatG = Math.round(weight * fatPerKg);
-  const carbsG = Math.max(80, Math.round((targetCalories - proteinG * 4 - fatG * 9) / 4));
-  const waterMl = Math.round(weight * 40);
-
-  return { bmr, tdee, targetCalories, proteinG, carbsG, fatG, waterMl };
+  return {
+    bmr,
+    tdee,
+    formulaUsed,
+    phase,
+    bmi,
+    bodyFatPct: bf,
+    leanMassKg,
+    fatMassKg,
+    targetCalories,
+    proteinG,
+    carbsG,
+    fatG,
+    waterMl,
+    etaWeeks
+  };
 }
 
 // 2) Metas do Dia (com Ciclagem de Carboidratos + Bônus de Cardio Real)

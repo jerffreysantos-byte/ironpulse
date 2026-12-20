@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironpulse-v1';
+const CACHE_NAME = 'ironpulse-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/styles.css',
   './js/data.js',
   './js/engine.js',
+  './js/animations.js',
   './js/body-svg.js',
   './js/charts.js',
   './js/audio.js',

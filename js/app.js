@@ -2,13 +2,14 @@
 // IRONPULSE — Controlador SPA Principal (Dashboard, Treino, Dieta, Cardio, Fadiga)
 // ============================================================================
 import {
-  EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES
+  EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES
 } from './data.js';
 import {
-  getExerciseById, calculateMetabolics, getDailyNutritionTargets,
+  getExerciseById, getPhaseById, calculateMetabolics, getDailyNutritionTargets,
   getSmartSwaps, getProgressionSuggestion, computeMuscleRecovery,
   getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics
 } from './engine.js';
+import { renderExerciseAnimation } from './animations.js';
 import { renderBodyMapSVG } from './body-svg.js';
 import { drawRadarChart, drawProgressionChart } from './charts.js';
 import {
@@ -27,6 +28,8 @@ let selectedChartMetric = 'maxKg';
 let selectedMuscleDetail = null;
 let pendingMealDraft = null;
 let deferredInstallPrompt = null;
+let guidePlayerState = { exerciseId: null, speed: 1 };
+let profileDraftGoal = null;
 
 // Cronômetro baseado em timestamp real (preciso mesmo se a tela bloquear)
 const restTimer = {
@@ -158,20 +161,60 @@ function renderDashboard() {
   const waterPct = Math.min(100, Math.round((waterMl / Math.max(1, targets.waterMl)) * 100));
 
   const pct = (v, t) => Math.min(100, Math.round((v / Math.max(1, t)) * 100));
+  const phase = targets.phase;
 
   return `
-    <!-- Seletor Ciclagem de Carboidratos -->
-    <div class="card" style="padding:12px 14px">
-      <div class="row-between" style="margin-bottom:8px">
-        <span style="font-size:12.5px;font-weight:700">Olá, ${esc(state.profile.name)} 👋</span>
-        <span class="badge badge-lime">${state.profile.carbCycling ? '⚡ Ciclagem ON' : 'Meta Fixa'}</span>
+    <!-- Card Profissional: Atleta, Fase Atual (Massa Magra / Em Off / Emagrecer) & Biometria -->
+    <section class="card" style="padding:14px">
+      <div class="row-between">
+        <div>
+          <div style="font-size:15px;font-weight:800;letter-spacing:-0.01em">Olá, ${esc(state.profile.name)} 👋</div>
+          <div class="card-subtitle" style="margin-top:1px">${phase.icon} Fase: <strong style="color:${phase.color}">${esc(phase.label)}</strong> (${esc(phase.tag)})</div>
+        </div>
+        <button class="btn btn-secondary btn-xs" id="btnOpenProfileCard">⚙️ Meus Dados</button>
       </div>
-      <div class="seg-control">
+
+      <!-- Troca Rápida de Fase (1 Toque) -->
+      <div class="phase-quick-grid">
+        ${['lean_bulk', 'off_season', 'cutting'].map((gid) => {
+          const g = getPhaseById(gid);
+          const isAct = phase.id === gid;
+          return `
+            <button class="phase-pill ${isAct ? 'active' : ''}" data-quick-phase="${gid}">
+              <span>${g.icon} ${esc(g.short)}</span>
+              <small>${g.kcalDelta > 0 ? '+' + g.kcalDelta : g.kcalDelta} kcal</small>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- Biometria Resumida -->
+      <div class="bio-strip">
+        <div class="bio-chip">
+          <strong>${state.profile.weightKg}kg</strong>
+          <span>Meta ${state.profile.targetWeightKg}kg</span>
+        </div>
+        <div class="bio-chip">
+          <strong>${targets.bmi}</strong>
+          <span>IMC</span>
+        </div>
+        <div class="bio-chip">
+          <strong style="color:var(--accent)">${targets.leanMassKg ? targets.leanMassKg + 'kg' : '—'}</strong>
+          <span>${targets.bodyFatPct ? 'M.Magra (' + targets.bodyFatPct + '%)' : 'Defina BF%'}</span>
+        </div>
+        <div class="bio-chip">
+          <strong style="color:var(--cyan)">${targets.tdee}</strong>
+          <span>GET kcal</span>
+        </div>
+      </div>
+
+      <!-- Ciclagem de Carboidratos do Dia -->
+      <div class="seg-control mt-12">
         <button class="seg-btn ${state.dayMode === 'heavy' ? 'active' : ''}" data-day-mode="heavy">🔥 Pesado (+Carb)</button>
         <button class="seg-btn ${state.dayMode === 'normal' ? 'active' : ''}" data-day-mode="normal">⚡ Normal</button>
         <button class="seg-btn ${state.dayMode === 'rest' ? 'active' : ''}" data-day-mode="rest">🧘 Descanso</button>
       </div>
-    </div>
+    </section>
 
     <!-- Card Hero: Treino do Dia -->
     <section class="card card-hero">
@@ -345,18 +388,23 @@ function renderWorkout() {
 
       return `
         <article class="exercise-card ${item.sets.some((s) => !s.done) ? 'active-ex' : ''}">
-          <div class="ex-head">
-            <div>
-              <div class="ex-name">${exIdx + 1}. ${esc(ex.name)}</div>
-              <div class="ex-meta">
-                <span class="badge badge-slate">${esc(ex.subLabel)}</span>
-                <span>• ${esc(ex.equipment)}</span>
-                ${item.isPriority ? '<span class="badge badge-lime">★ Prioritário</span>' : ''}
+          <div class="ex-head-with-thumb">
+            <button class="ex-thumb-btn" title="Ver execução em movimento em tela grande" data-ex-guide="${ex.id}">
+              ${renderExerciseAnimation(ex.id, { size: 'thumb', speed: 1 })}
+            </button>
+            <div class="ex-head">
+              <div>
+                <div class="ex-name">${exIdx + 1}. ${esc(ex.name)}</div>
+                <div class="ex-meta">
+                  <span class="badge badge-slate">${esc(ex.subLabel)}</span>
+                  <span>• ${esc(ex.equipment)}</span>
+                  ${item.isPriority ? '<span class="badge badge-lime">★ Prioritário</span>' : ''}
+                </div>
               </div>
-            </div>
-            <div class="ex-actions">
-              <button class="icon-btn" title="Guia & Postura" data-ex-guide="${ex.id}">ℹ️</button>
-              <button class="icon-btn accent-ring" title="Aparelho ocupado — Trocar exercício" data-ex-swap="${exIdx}">🔄</button>
+              <div class="ex-actions">
+                <button class="icon-btn" title="Guia & Execução HD" data-ex-guide="${ex.id}">ℹ️</button>
+                <button class="icon-btn accent-ring" title="Aparelho ocupado — Trocar exercício" data-ex-swap="${exIdx}">🔄</button>
+              </div>
             </div>
           </div>
 
@@ -734,42 +782,41 @@ function openSwapSheet(exIdx) {
   `);
 }
 
-function openExerciseGuideSheet(exerciseId) {
+function openExerciseGuideSheet(exerciseId, speed = 1) {
   const ex = getExerciseById(exerciseId);
+  guidePlayerState = { exerciseId: ex.id, speed };
   openSheet(`
     <div class="card-header">
       <div>
-        <div class="card-title">ℹ️ ${esc(ex.name)}</div>
-        <div class="card-subtitle">${esc(ex.subLabel)} • ${esc(ex.equipment)}</div>
+        <div class="card-title">🎬 ${esc(ex.name)}</div>
+        <div class="card-subtitle">${esc(ex.subLabel)} • ${esc(ex.equipment)} • Faixa ${ex.repRange[0]}–${ex.repRange[1]} reps</div>
       </div>
       <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
     </div>
 
-    <!-- Demonstração Visual Animada (Vetor Execução) -->
-    <div class="mini-stat" style="text-align:center;margin-bottom:12px;background:linear-gradient(135deg,#121A26,#0E131B)">
-      <svg width="220" height="88" viewBox="0 0 220 88" xmlns="http://www.w3.org/2000/svg">
-        <rect x="20" y="64" width="180" height="8" rx="4" fill="#263144"/>
-        <circle cx="52" cy="48" r="10" fill="#B8FF3B" opacity="0.25"/>
-        <circle cx="52" cy="48" r="6" fill="#B8FF3B"/>
-        <line x1="64" y1="54" x2="150" y2="54" stroke="#94A3B8" stroke-width="6" stroke-linecap="round"/>
-        <g>
-          <animateTransform attributeName="transform" type="translate" values="0,12; 0,-18; 0,12" dur="2.6s" repeatCount="indefinite"/>
-          <line x1="88" y1="30" x2="132" y2="30" stroke="#B8FF3B" stroke-width="5" stroke-linecap="round"/>
-          <rect x="80" y="18" width="10" height="24" rx="3" fill="#B8FF3B"/>
-          <rect x="130" y="18" width="10" height="24" rx="3" fill="#B8FF3B"/>
-        </g>
-        <text x="110" y="83" fill="#94A3B8" font-size="9.5" text-anchor="middle" font-family="Inter,sans-serif">Cadência sugerida: 2-3s excêntrica • 1s concêntrica</text>
-      </svg>
+    <!-- Player Biomecânico Animado em Movimento -->
+    <div style="margin-bottom:14px">
+      <div id="guideAnimBox">
+        ${renderExerciseAnimation(ex.id, { size: 'hd', speed })}
+      </div>
+      <div class="anim-player-bar">
+        <span class="badge badge-lime">● Músculo-alvo destacado</span>
+        <div class="row-gap">
+          <button class="btn ${speed === 0.6 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="0.6">0.5× Lento</button>
+          <button class="btn ${speed === 1 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="1">1× Normal</button>
+          <button class="btn ${speed === 1.4 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="1.4">1.5×</button>
+        </div>
+      </div>
     </div>
 
     <div style="margin-bottom:10px">
-      <div class="badge badge-lime" style="margin-bottom:6px">PASSO A PASSO</div>
+      <div class="badge badge-lime" style="margin-bottom:6px">PASSO A PASSO DA EXECUÇÃO</div>
       <ol style="margin:0;padding-left:18px;font-size:13px;color:var(--text)">
         ${ex.steps.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
       </ol>
     </div>
     <div style="margin-bottom:10px">
-      <div class="badge badge-green" style="margin-bottom:6px">DICAS DE POSTURA</div>
+      <div class="badge badge-green" style="margin-bottom:6px">DICAS DE POSTURA PRO</div>
       <ul style="margin:0;padding-left:18px;font-size:13px;color:#CBD5E1">
         ${ex.posture.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
       </ul>
@@ -888,56 +935,118 @@ function openQuickFoodSheet() {
   `);
 }
 
+function renderProfileLiveCalc(draftProfile) {
+  const box = $('#profileCalcBox');
+  if (!box) return;
+  const c = calculateMetabolics(draftProfile);
+  box.innerHTML = `
+    <div class="stats-3">
+      <div class="mini-stat"><div class="val">${c.bmr}</div><div class="lbl">TMB (${c.bodyFatPct ? 'Katch' : 'Mifflin'})</div></div>
+      <div class="mini-stat"><div class="val" style="color:var(--cyan)">${c.tdee}</div><div class="lbl">GET / dia</div></div>
+      <div class="mini-stat"><div class="val text-lime">${c.targetCalories}</div><div class="lbl">Meta kcal</div></div>
+    </div>
+    <div class="bio-strip">
+      <div class="bio-chip"><strong style="color:var(--protein)">${c.proteinG}g</strong><span>Proteína</span></div>
+      <div class="bio-chip"><strong style="color:var(--carbs)">${c.carbsG}g</strong><span>Carbo</span></div>
+      <div class="bio-chip"><strong style="color:var(--fat)">${c.fatG}g</strong><span>Gordura</span></div>
+      <div class="bio-chip"><strong style="color:var(--cyan)">${(c.waterMl / 1000).toFixed(1)}L</strong><span>Água/dia</span></div>
+    </div>
+    <div class="text-dim mt-8" style="font-size:11.5px;text-align:center">
+      IMC <strong>${c.bmi}</strong>
+      ${c.leanMassKg ? ` • Massa Magra <strong>${c.leanMassKg} kg</strong> • Gordura <strong>${c.fatMassKg} kg</strong>` : ''}
+      ${c.etaWeeks ? ` • Previsão até meta: <strong>~${c.etaWeeks} sem.</strong>` : ''}
+    </div>
+  `;
+}
+
+function readProfileDraftFromForm() {
+  const form = $('#formProfile');
+  if (!form) return state.profile;
+  const fd = new FormData(form);
+  return {
+    ...state.profile,
+    name: String(fd.get('name') || 'Atleta').trim(),
+    sex: fd.get('sex'),
+    age: Number(fd.get('age')) || 28,
+    heightCm: Number(fd.get('heightCm')) || 176,
+    weightKg: Number(fd.get('weightKg')) || 78,
+    targetWeightKg: Number(fd.get('targetWeightKg')) || 82,
+    bodyFatPct: fd.get('bodyFatPct') ? Number(fd.get('bodyFatPct')) : '',
+    waistCm: fd.get('waistCm') ? Number(fd.get('waistCm')) : '',
+    armCm: fd.get('armCm') ? Number(fd.get('armCm')) : '',
+    chestCm: fd.get('chestCm') ? Number(fd.get('chestCm')) : '',
+    thighCm: fd.get('thighCm') ? Number(fd.get('thighCm')) : '',
+    goal: profileDraftGoal || getPhaseById(state.profile.goal).id,
+    level: fd.get('level'),
+    daysPerWeek: Number(fd.get('daysPerWeek')) || 5,
+    maxMinutes: Number(fd.get('maxMinutes')) || 60,
+    gymType: fd.get('gymType'),
+    geminiApiKey: String(fd.get('geminiApiKey') || '').trim()
+  };
+}
+
 function openProfileSheet() {
   const p = state.profile;
-  const calc = calculateMetabolics(p);
+  profileDraftGoal = getPhaseById(p.goal).id;
 
   openSheet(`
     <div class="card-header">
       <div>
-        <div class="card-title">👤 Perfil, Onboarding & Metas</div>
-        <div class="card-subtitle">TMB, GET e Macros calculados automaticamente</div>
+        <div class="card-title">🏆 Avaliação do Atleta & Fase</div>
+        <div class="card-subtitle">Cálculo em tempo real (Katch-McArdle / Mifflin-St Jeor)</div>
       </div>
       <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
     </div>
 
-    <div class="stats-3" style="margin-bottom:12px" id="profileCalcBox">
-      <div class="mini-stat"><div class="val">${calc.bmr}</div><div class="lbl">TMB (kcal)</div></div>
-      <div class="mini-stat"><div class="val" style="color:var(--cyan)">${calc.tdee}</div><div class="lbl">GET (kcal)</div></div>
-      <div class="mini-stat"><div class="val text-lime">${calc.targetCalories}</div><div class="lbl">Meta / dia</div></div>
-    </div>
+    <div id="profileCalcBox" style="margin-bottom:14px"></div>
 
     <form id="formProfile">
+      <div class="badge badge-lime" style="margin-bottom:8px">1. FASE & OBJETIVO PROFISSIONAL</div>
+      <div class="phase-card-list" id="phaseCardList">
+        ${GOAL_PHASES.map((g) => `
+          <button type="button" class="phase-option ${profileDraftGoal === g.id ? 'active' : ''}" data-select-phase="${g.id}">
+            <div class="phase-option-top">
+              <span>${g.icon} ${esc(g.label)}</span>
+              <span class="badge badge-slate" style="color:${g.color}">${esc(g.tag)}</span>
+            </div>
+            <div class="phase-option-desc">${esc(g.desc)}</div>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="badge badge-cyan" style="margin-bottom:8px">2. DADOS BIOMÉTRICOS DA PESSOA</div>
       <div class="form-grid-2">
-        <div class="field"><label>Nome</label><input class="input" name="name" value="${esc(p.name)}" required /></div>
-        <div class="field"><label>Sexo</label>
+        <div class="field"><label>Nome do atleta</label><input class="input" name="name" value="${esc(p.name)}" required /></div>
+        <div class="field"><label>Sexo biológico</label>
           <select class="select" name="sex">
             <option value="M" ${p.sex === 'M' ? 'selected' : ''}>Masculino</option>
             <option value="F" ${p.sex === 'F' ? 'selected' : ''}>Feminino</option>
           </select>
         </div>
-        <div class="field"><label>Idade</label><input class="input" type="number" name="age" value="${p.age}" min="14" max="90" /></div>
+        <div class="field"><label>Idade (anos)</label><input class="input" type="number" name="age" value="${p.age}" min="14" max="90" /></div>
         <div class="field"><label>Altura (cm)</label><input class="input" type="number" name="heightCm" value="${p.heightCm}" /></div>
-        <div class="field"><label>Peso atual (kg)</label><input class="input" type="number" step="0.5" name="weightKg" value="${p.weightKg}" /></div>
-        <div class="field"><label>Meta de peso (kg)</label><input class="input" type="number" step="0.5" name="targetWeightKg" value="${p.targetWeightKg}" /></div>
-      </div>
-
-      <div class="form-grid-2">
-        <div class="field"><label>Objetivo</label>
-          <select class="select" name="goal">
-            <option value="hypertrophy" ${p.goal === 'hypertrophy' ? 'selected' : ''}>Hipertrofia Limpa</option>
-            <option value="fat_loss" ${p.goal === 'fat_loss' ? 'selected' : ''}>Definição / Emagrec.</option>
-            <option value="strength" ${p.goal === 'strength' ? 'selected' : ''}>Força Máxima</option>
-            <option value="recomp" ${p.goal === 'recomp' ? 'selected' : ''}>Recomposição Corporal</option>
-          </select>
-        </div>
-        <div class="field"><label>Nível</label>
+        <div class="field"><label>Peso atual (kg)</label><input class="input" type="number" step="0.1" name="weightKg" value="${p.weightKg}" /></div>
+        <div class="field"><label>Meta de peso (kg)</label><input class="input" type="number" step="0.1" name="targetWeightKg" value="${p.targetWeightKg}" /></div>
+        <div class="field"><label>% Gordura — BF% (opcional)</label><input class="input" type="number" step="0.5" name="bodyFatPct" value="${p.bodyFatPct || ''}" placeholder="Ex.: 14" min="4" max="55" /></div>
+        <div class="field"><label>Nível de treino</label>
           <select class="select" name="level">
             <option value="beginner" ${p.level === 'beginner' ? 'selected' : ''}>Iniciante</option>
             <option value="intermediate" ${p.level === 'intermediate' ? 'selected' : ''}>Intermediário</option>
             <option value="advanced" ${p.level === 'advanced' ? 'selected' : ''}>Avançado</option>
           </select>
         </div>
+      </div>
+
+      <div class="badge badge-purple" style="margin:6px 0 8px">3. MEDIDAS CORPORAIS (OPCIONAL — cm)</div>
+      <div class="form-grid-2">
+        <div class="field"><label>Cintura (cm)</label><input class="input" type="number" step="0.5" name="waistCm" value="${p.waistCm || ''}" placeholder="82" /></div>
+        <div class="field"><label>Braço contraído (cm)</label><input class="input" type="number" step="0.5" name="armCm" value="${p.armCm || ''}" placeholder="39" /></div>
+        <div class="field"><label>Peitoral (cm)</label><input class="input" type="number" step="0.5" name="chestCm" value="${p.chestCm || ''}" placeholder="104" /></div>
+        <div class="field"><label>Coxa (cm)</label><input class="input" type="number" step="0.5" name="thighCm" value="${p.thighCm || ''}" placeholder="60" /></div>
+      </div>
+
+      <div class="badge badge-amber" style="margin:6px 0 8px">4. ROTINA, ACADEMIA & PRIORIDADES</div>
+      <div class="form-grid-2">
         <div class="field"><label>Dias/semana</label><input class="input" type="number" name="daysPerWeek" value="${p.daysPerWeek}" min="2" max="7" /></div>
         <div class="field"><label>Tempo máx (min)</label><input class="input" type="number" name="maxMinutes" value="${p.maxMinutes}" min="25" max="150" /></div>
       </div>
@@ -953,21 +1062,22 @@ function openProfileSheet() {
       </div>
 
       <div class="field">
-        <label>Músculos Prioritários (toque no corpo abaixo para marcar/desmarcar)</label>
+        <label>Músculos Prioritários (toque no corpo para destacar)</label>
         <div id="priorityBodyContainer">
           ${renderBodyMapSVG({ mode: 'priority', selectedPriorities: p.priorityMuscles, compact: true })}
         </div>
       </div>
 
       <div class="field">
-        <label>Chave API Gemini (Opcional — para leitura real de foto de prato por IA)</label>
-        <input class="input" type="password" name="geminiApiKey" value="${esc(p.geminiApiKey || '')}" placeholder="AIza... (deixe vazio para modo offline TACO)" />
+        <label>Chave API Gemini (Opcional — leitura de foto de prato por IA)</label>
+        <input class="input" type="password" name="geminiApiKey" value="${esc(p.geminiApiKey || '')}" placeholder="AIza... (vazio = modo offline TACO)" />
       </div>
 
-      <button class="btn btn-primary btn-full" type="submit">💾 SALVAR PERFIL E RECALCULAR METAS</button>
+      <button class="btn btn-primary btn-full" type="submit">💾 SALVAR DADOS E APLICAR PROTOCOLO</button>
       <button class="btn btn-ghost btn-full mt-8" type="button" id="btnResetDemo">↺ Restaurar Dados Demo</button>
     </form>
   `);
+  renderProfileLiveCalc(p);
 }
 
 // ============================================================================
@@ -1035,9 +1145,36 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Perfil / Onboarding
-  if (t.closest('#btnOpenProfile')) {
+  // Perfil / Onboarding (topo ou botão no Dashboard)
+  if (t.closest('#btnOpenProfile') || t.closest('#btnOpenProfileCard')) {
     openProfileSheet();
+    return;
+  }
+
+  // Troca rápida de Fase direto no Dashboard (Massa Magra / Em Off / Emagrecer)
+  const quickPhaseBtn = t.closest('[data-quick-phase]');
+  if (quickPhaseBtn) {
+    const newGoal = quickPhaseBtn.dataset.quickPhase;
+    state.profile.goal = newGoal;
+    const ph = getPhaseById(newGoal);
+    showToast(`${ph.icon} Fase alterada para ${ph.label} (${ph.tag})`);
+    render();
+    return;
+  }
+
+  // Seleção de Fase dentro do Modal de Perfil (atualiza cálculo ao vivo)
+  const selPhaseBtn = t.closest('[data-select-phase]');
+  if (selPhaseBtn) {
+    profileDraftGoal = selPhaseBtn.dataset.selectPhase;
+    $$('.phase-option').forEach((el) => el.classList.toggle('active', el.dataset.selectPhase === profileDraftGoal));
+    renderProfileLiveCalc(readProfileDraftFromForm());
+    return;
+  }
+
+  // Velocidade da Animação do Guia do Exercício
+  const speedBtn = t.closest('[data-anim-speed]');
+  if (speedBtn && guidePlayerState.exerciseId) {
+    openExerciseGuideSheet(guidePlayerState.exerciseId, Number(speedBtn.dataset.animSpeed));
     return;
   }
 
@@ -1450,10 +1587,18 @@ document.addEventListener('change', (e) => {
   if (t.id === 'cardioMod' || t.id === 'cardioMin' || t.id === 'cardioKm') {
     updateCardioPreview();
   }
+
+  if (t.closest('#formProfile')) {
+    renderProfileLiveCalc(readProfileDraftFromForm());
+  }
 });
 
 document.addEventListener('input', (e) => {
   const t = e.target;
+  if (t.closest('#formProfile')) {
+    renderProfileLiveCalc(readProfileDraftFromForm());
+    return;
+  }
   if (t.dataset.editDraftG !== undefined && pendingMealDraft) {
     const idx = Number(t.dataset.editDraftG);
     const it = pendingMealDraft.items[idx];
@@ -1530,29 +1675,17 @@ document.addEventListener('submit', (e) => {
 
   if (form.id === 'formProfile') {
     e.preventDefault();
-    const fd = new FormData(form);
     const prevGym = state.profile.gymType;
     state.profile = {
-      ...state.profile,
-      name: String(fd.get('name') || 'Atleta').trim(),
-      sex: fd.get('sex'),
-      age: Number(fd.get('age')) || 28,
-      heightCm: Number(fd.get('heightCm')) || 176,
-      weightKg: Number(fd.get('weightKg')) || 78,
-      targetWeightKg: Number(fd.get('targetWeightKg')) || 82,
-      goal: fd.get('goal'),
-      level: fd.get('level'),
-      daysPerWeek: Number(fd.get('daysPerWeek')) || 5,
-      maxMinutes: Number(fd.get('maxMinutes')) || 60,
-      gymType: fd.get('gymType'),
-      geminiApiKey: String(fd.get('geminiApiKey') || '').trim(),
+      ...readProfileDraftFromForm(),
       onboardingDone: true
     };
     if (prevGym !== state.profile.gymType) {
       state.activeWorkout = createActiveSessionFromPlan(state, state.profile.split, state.profile.activeDayIndex);
     }
+    const ph = getPhaseById(state.profile.goal);
     closeSheet();
-    showToast('✅ Perfil salvo! TMB, GET, macros e ficha atualizados!');
+    showToast(`✅ ${ph.icon} ${ph.label} aplicado! Metas e macros recalculados!`);
     render();
   }
 });
