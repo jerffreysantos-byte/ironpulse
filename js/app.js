@@ -1,0 +1,1572 @@
+// ============================================================================
+// IRONPULSE — Controlador SPA Principal (Dashboard, Treino, Dieta, Cardio, Fadiga)
+// ============================================================================
+import {
+  EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES
+} from './data.js';
+import {
+  getExerciseById, calculateMetabolics, getDailyNutritionTargets,
+  getSmartSwaps, getProgressionSuggestion, computeMuscleRecovery,
+  getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics
+} from './engine.js';
+import { renderBodyMapSVG } from './body-svg.js';
+import { drawRadarChart, drawProgressionChart } from './charts.js';
+import {
+  playTickBeep, playRestFinishedAlert, requestNotificationPermission,
+  acquireWakeLock, releaseWakeLock
+} from './audio.js';
+import { analyzeMealWithAI, calcItemMacros } from './ai.js';
+import {
+  loadState, saveState, todayISO, createActiveSessionFromPlan, resetDemoState
+} from './store.js';
+
+let state = loadState();
+let currentTab = 'dashboard';
+let selectedChartExercise = 'supino_inclinado_halter';
+let selectedChartMetric = 'maxKg';
+let selectedMuscleDetail = null;
+let pendingMealDraft = null;
+let deferredInstallPrompt = null;
+
+// Cronômetro baseado em timestamp real (preciso mesmo se a tela bloquear)
+const restTimer = {
+  endAt: 0,
+  intervalId: null,
+  exerciseName: ''
+};
+
+// ---------- Helpers de UI ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (m) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]
+  ));
+}
+
+function showToast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 2800);
+}
+
+function openSheet(html) {
+  $('#sheetContent').innerHTML = `<div class="sheet-handle"></div>${html}`;
+  $('#sheetBackdrop').classList.remove('hidden');
+}
+
+function closeSheet() {
+  $('#sheetBackdrop').classList.add('hidden');
+  $('#sheetContent').innerHTML = '';
+}
+
+function getTodayMeals() {
+  const t = todayISO();
+  return (state.meals || []).filter((m) => m.date === t);
+}
+
+function getTodayCardio() {
+  const t = todayISO();
+  return (state.cardioLogs || []).filter((c) => c.date === t);
+}
+
+function getTodayTotals() {
+  const meals = getTodayMeals();
+  const cardio = getTodayCardio();
+  const consumed = meals.reduce(
+    (acc, m) => ({
+      kcal: acc.kcal + Number(m.kcal || 0),
+      p: acc.p + Number(m.p || 0),
+      c: acc.c + Number(m.c || 0),
+      f: acc.f + Number(m.f || 0)
+    }),
+    { kcal: 0, p: 0, c: 0, f: 0 }
+  );
+  const cardioKcal = cardio.reduce((a, c) => a + Number(c.kcal || 0), 0);
+  const cardioSteps = cardio.reduce((a, c) => a + Number(c.steps || 0), 0);
+  const waterMl = Number((state.waterByDate || {})[todayISO()] || 0);
+  const targets = getDailyNutritionTargets(state.profile, state.dayMode, cardioKcal);
+
+  return { consumed, cardioKcal, cardioSteps, waterMl, targets };
+}
+
+// ---------- Cronômetro de Descanso ----------
+function startRestTimer(seconds, exerciseName = '') {
+  requestNotificationPermission();
+  acquireWakeLock();
+  restTimer.endAt = Date.now() + seconds * 1000;
+  restTimer.exerciseName = exerciseName;
+  $('#restBar').classList.remove('hidden');
+  $('#restLabel').textContent = exerciseName ? `Descanso • ${exerciseName}` : 'Descanso automático';
+  clearInterval(restTimer.intervalId);
+
+  const tick = () => {
+    const remMs = restTimer.endAt - Date.now();
+    const remSec = Math.max(0, Math.ceil(remMs / 1000));
+    const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+    const ss = String(remSec % 60).padStart(2, '0');
+    $('#restDisplay').textContent = `${mm}:${ss}`;
+
+    if (remSec <= 3 && remSec > 0) playTickBeep(620, 0.06);
+    if (remSec <= 0) {
+      stopRestTimer();
+      playRestFinishedAlert();
+      showToast('⏱️ Descanso finalizado! Hora da próxima série!');
+    }
+  };
+  tick();
+  restTimer.intervalId = setInterval(tick, 500);
+}
+
+function adjustRestTimer(deltaSec) {
+  if (!restTimer.endAt) return;
+  restTimer.endAt = Math.max(Date.now() + 3000, restTimer.endAt + deltaSec * 1000);
+  const remSec = Math.max(0, Math.ceil((restTimer.endAt - Date.now()) / 1000));
+  $('#restDisplay').textContent = `${String(Math.floor(remSec / 60)).padStart(2, '0')}:${String(remSec % 60).padStart(2, '0')}`;
+}
+
+function stopRestTimer() {
+  clearInterval(restTimer.intervalId);
+  restTimer.intervalId = null;
+  restTimer.endAt = 0;
+  $('#restBar').classList.add('hidden');
+  releaseWakeLock();
+}
+
+// ============================================================================
+// VIEW 1: DASHBOARD DIÁRIO (Resumo Completo em 1 Tela)
+// ============================================================================
+function renderDashboard() {
+  const { consumed, cardioKcal, cardioSteps, waterMl, targets } = getTodayTotals();
+  const remKcal = Math.round(targets.targetCalories - consumed.kcal);
+  const kcalPct = Math.min(100, Math.round((consumed.kcal / Math.max(1, targets.targetCalories)) * 100));
+  const ringCircum = 2 * Math.PI * 46;
+  const ringOffset = ringCircum * (1 - kcalPct / 100);
+
+  const aw = state.activeWorkout;
+  const totalWorkingSets = aw.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((s) => s.setType !== 'warmup').length, 0
+  );
+  const doneWorkingSets = aw.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((s) => s.setType !== 'warmup' && s.done).length, 0
+  );
+  const targetMuscles = [...new Set(aw.exercises.map((e) => MUSCLES[getExerciseById(e.exerciseId).muscle]?.label))];
+  const recoveryMap = computeMuscleRecovery(state.workoutHistory);
+  const waterPct = Math.min(100, Math.round((waterMl / Math.max(1, targets.waterMl)) * 100));
+
+  const pct = (v, t) => Math.min(100, Math.round((v / Math.max(1, t)) * 100));
+
+  return `
+    <!-- Seletor Ciclagem de Carboidratos -->
+    <div class="card" style="padding:12px 14px">
+      <div class="row-between" style="margin-bottom:8px">
+        <span style="font-size:12.5px;font-weight:700">Olá, ${esc(state.profile.name)} 👋</span>
+        <span class="badge badge-lime">${state.profile.carbCycling ? '⚡ Ciclagem ON' : 'Meta Fixa'}</span>
+      </div>
+      <div class="seg-control">
+        <button class="seg-btn ${state.dayMode === 'heavy' ? 'active' : ''}" data-day-mode="heavy">🔥 Pesado (+Carb)</button>
+        <button class="seg-btn ${state.dayMode === 'normal' ? 'active' : ''}" data-day-mode="normal">⚡ Normal</button>
+        <button class="seg-btn ${state.dayMode === 'rest' ? 'active' : ''}" data-day-mode="rest">🧘 Descanso</button>
+      </div>
+    </div>
+
+    <!-- Card Hero: Treino do Dia -->
+    <section class="card card-hero">
+      <div class="card-header">
+        <span class="badge badge-lime">TREINO DE HOJE • ${esc(aw.splitKey)}</span>
+        <span class="card-subtitle">${aw.exercises.length} exerc. • ~${state.profile.maxMinutes} min</span>
+      </div>
+      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px">${esc(aw.title)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
+        ${targetMuscles.map((m) => `<span class="badge badge-slate">${esc(m)}</span>`).join('')}
+      </div>
+      ${doneWorkingSets > 0 ? `
+        <div class="row-between text-dim" style="margin-bottom:6px">
+          <span>Progresso atual</span>
+          <strong class="text-lime">${doneWorkingSets}/${totalWorkingSets} séries</strong>
+        </div>
+        <div class="bar-track" style="margin-bottom:12px">
+          <div class="bar-fill" style="width:${Math.round((doneWorkingSets / Math.max(1, totalWorkingSets)) * 100)}%;background:var(--accent)"></div>
+        </div>
+      ` : ''}
+      <button class="btn btn-primary btn-full" data-goto="workout">
+        ${doneWorkingSets > 0 ? '▶ CONTINUAR TREINO' : '▶ INICIAR TREINO'}
+      </button>
+    </section>
+
+    <!-- Card Calorias & Macros -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">🍽️ Calorias & Macros</div>
+        <button class="btn btn-secondary btn-xs" data-open-photo-ai>+ Foto IA</button>
+      </div>
+      <div class="kcal-grid">
+        <div class="ring-wrap">
+          <svg width="116" height="116" viewBox="0 0 116 116">
+            <circle cx="58" cy="58" r="46" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10"/>
+            <circle cx="58" cy="58" r="46" fill="none" stroke="${remKcal < 0 ? '#EF4444' : '#B8FF3B'}" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="${ringCircum}" stroke-dashoffset="${ringOffset}"
+              transform="rotate(-90 58 58)"/>
+          </svg>
+          <div class="ring-center">
+            <div class="ring-val" style="color:${remKcal < 0 ? '#F87171' : '#F4F7FB'}">${remKcal}</div>
+            <div class="ring-lbl">${remKcal < 0 ? 'kcal acima' : 'kcal restam'}</div>
+          </div>
+        </div>
+
+        <div class="macro-stack">
+          <div>
+            <div class="macro-row-top">
+              <strong style="color:var(--protein)">Proteína</strong>
+              <span>${Math.round(consumed.p)} / ${targets.proteinG}g</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct(consumed.p, targets.proteinG)}%;background:var(--protein)"></div></div>
+          </div>
+          <div>
+            <div class="macro-row-top">
+              <strong style="color:var(--carbs)">Carboidrato</strong>
+              <span>${Math.round(consumed.c)} / ${targets.carbsG}g</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct(consumed.c, targets.carbsG)}%;background:var(--carbs)"></div></div>
+          </div>
+          <div>
+            <div class="macro-row-top">
+              <strong style="color:var(--fat)">Gordura</strong>
+              <span>${Math.round(consumed.f)} / ${targets.fatG}g</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct(consumed.f, targets.fatG)}%;background:var(--fat)"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="row-between text-dim mt-12" style="font-size:11.5px;border-top:1px solid var(--border);padding-top:9px">
+        <span>Meta: ${targets.targetCalories} kcal</span>
+        <span>Consumido: ${Math.round(consumed.kcal)} kcal</span>
+        <span style="color:var(--cyan)">Cardio: +${targets.cardioBonus} kcal</span>
+      </div>
+    </section>
+
+    <!-- Hidratação + Cardio lado a lado -->
+    <div class="stats-2">
+      <section class="card" style="padding:14px">
+        <div class="card-title" style="font-size:13px;margin-bottom:6px">💧 Água</div>
+        <div style="font-size:20px;font-weight:800;color:var(--cyan)">${(waterMl / 1000).toFixed(2)}L</div>
+        <div class="text-dim" style="font-size:11px;margin-bottom:8px">Meta ${(targets.waterMl / 1000).toFixed(1)}L (${waterPct}%)</div>
+        <div class="bar-track" style="margin-bottom:10px">
+          <div class="bar-fill" style="width:${waterPct}%;background:var(--cyan)"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          <button class="btn btn-cyan btn-xs" data-add-water="250">+250</button>
+          <button class="btn btn-cyan btn-xs" data-add-water="500">+500</button>
+        </div>
+      </section>
+
+      <section class="card" style="padding:14px">
+        <div class="card-title" style="font-size:13px;margin-bottom:6px">🏃 Cardio Hoje</div>
+        <div style="font-size:20px;font-weight:800;color:var(--accent)">${cardioKcal} kcal</div>
+        <div class="text-dim" style="font-size:11px;margin-bottom:10px">~${cardioSteps.toLocaleString('pt-BR')} passos • ${getTodayCardio().length} sessão</div>
+        <button class="btn btn-secondary btn-xs btn-full" data-goto="cardio">+ Registrar Cardio</button>
+      </section>
+    </div>
+
+    <!-- Mapa Rápido de Recuperação Muscular -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🧬 Recuperação Muscular</div>
+          <div class="card-subtitle">Toque em um músculo para ver fadiga</div>
+        </div>
+        <button class="btn btn-ghost btn-xs" data-goto="analytics">Radar →</button>
+      </div>
+      ${renderBodyMapSVG({ mode: 'heatmap', recoveryMap, compact: true })}
+      <div class="legend-row">
+        <span><i class="dot" style="background:var(--ok)"></i>Pronto</span>
+        <span><i class="dot" style="background:var(--warn)"></i>Moderada</span>
+        <span><i class="dot" style="background:var(--danger)"></i>Recuperando</span>
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// VIEW 2: MODO ACADEMIA (Treino com Uma Mão, Técnicas, Timer, Troca Inteligente)
+// ============================================================================
+function renderWorkout() {
+  const aw = state.activeWorkout;
+  const split = SPLITS[aw.splitKey] || SPLITS.ABCDE;
+
+  const totalVolume = aw.exercises.reduce((acc, ex) => (
+    acc + ex.sets.reduce((sAcc, s) => sAcc + (s.done && s.setType !== 'warmup' ? s.weightKg * s.reps : 0), 0)
+  ), 0);
+  const doneCount = aw.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done && s.setType !== 'warmup').length, 0);
+  const totalCount = aw.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.setType !== 'warmup').length, 0);
+
+  return `
+    <!-- Seletor de Ficha (ABC, ABCD, ABCDE, Upper/Lower, Full Body) -->
+    <div class="card" style="padding:12px 14px">
+      <div class="row-between" style="margin-bottom:8px">
+        <span class="card-title">📋 Divisão Automática</span>
+        <select class="select" id="selSplit" style="width:auto;min-height:34px;padding:4px 10px;font-size:12px">
+          ${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${k === aw.splitKey ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="split-chips">
+        ${split.days.map((d, idx) => `
+          <button class="chip ${idx === aw.dayIndex ? 'active' : ''}" data-select-day="${idx}">
+            ${esc(d.code)} • ${esc(d.title.split('—')[1]?.trim() || d.title)}
+          </button>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- Barra de Status do Treino Atual -->
+    <div class="stats-3">
+      <div class="mini-stat">
+        <div class="val text-lime">${doneCount}/${totalCount}</div>
+        <div class="lbl">Séries trab.</div>
+      </div>
+      <div class="mini-stat">
+        <div class="val">${Math.round(totalVolume).toLocaleString('pt-BR')}</div>
+        <div class="lbl">Volume (kg)</div>
+      </div>
+      <div class="mini-stat">
+        <div class="val" style="color:var(--cyan)">${aw.exercises.length}</div>
+        <div class="lbl">Exercícios</div>
+      </div>
+    </div>
+
+    <!-- Lista de Exercícios (Modo Uma Mão) -->
+    ${aw.exercises.map((item, exIdx) => {
+      const ex = getExerciseById(item.exerciseId);
+      const prog = getProgressionSuggestion(ex.id, state.workoutHistory);
+      let workIdx = 0;
+
+      return `
+        <article class="exercise-card ${item.sets.some((s) => !s.done) ? 'active-ex' : ''}">
+          <div class="ex-head">
+            <div>
+              <div class="ex-name">${exIdx + 1}. ${esc(ex.name)}</div>
+              <div class="ex-meta">
+                <span class="badge badge-slate">${esc(ex.subLabel)}</span>
+                <span>• ${esc(ex.equipment)}</span>
+                ${item.isPriority ? '<span class="badge badge-lime">★ Prioritário</span>' : ''}
+              </div>
+            </div>
+            <div class="ex-actions">
+              <button class="icon-btn" title="Guia & Postura" data-ex-guide="${ex.id}">ℹ️</button>
+              <button class="icon-btn accent-ring" title="Aparelho ocupado — Trocar exercício" data-ex-swap="${exIdx}">🔄</button>
+            </div>
+          </div>
+
+          <!-- Banner Motor de Progressão IA -->
+          <div class="prog-banner">
+            <span>${prog.shouldIncrease ? '⚡' : '📈'} ${esc(prog.message)}</span>
+            ${prog.shouldIncrease ? `<button class="btn btn-primary btn-xs" data-apply-prog="${exIdx}" data-prog-kg="${prog.suggestedKg}">Aplicar</button>` : ''}
+          </div>
+
+          <!-- Séries -->
+          ${item.sets.map((s, sIdx) => {
+            const stMeta = SET_TYPES.find((t) => t.id === s.setType) || SET_TYPES[0];
+            if (s.setType !== 'warmup') workIdx++;
+            const labelNum = s.setType === 'warmup' ? 'AQUECIMENTO' : `SÉRIE ${workIdx}`;
+            return `
+              <div class="set-card ${s.done ? 'done' : ''} ${s.setType === 'warmup' ? 'warmup' : ''}">
+                <div class="set-top">
+                  <span class="set-num">${labelNum}</span>
+                  <div class="row-gap">
+                    <select class="select" data-set-type="${exIdx}:${sIdx}" style="min-height:28px;padding:2px 8px;font-size:11px;width:auto">
+                      ${SET_TYPES.map((t) => `<option value="${t.id}" ${t.id === s.setType ? 'selected' : ''}>${t.label}</option>`).join('')}
+                    </select>
+                    <button class="btn btn-ghost btn-xs" style="min-height:28px;padding:0 8px" data-del-set="${exIdx}:${sIdx}" title="Remover série">✕</button>
+                  </div>
+                </div>
+
+                <!-- Steppers Grandes (Sem Digitar Texto) -->
+                <div class="stepper-grid">
+                  <div class="stepper">
+                    <button class="step-btn" data-step="${exIdx}:${sIdx}:weightKg:-2.5">−</button>
+                    <div class="step-val">
+                      <strong>${s.weightKg}</strong>
+                      <span>kg</span>
+                    </div>
+                    <button class="step-btn" data-step="${exIdx}:${sIdx}:weightKg:2.5">+</button>
+                  </div>
+                  <div class="stepper">
+                    <button class="step-btn" data-step="${exIdx}:${sIdx}:reps:-1">−</button>
+                    <div class="step-val">
+                      <strong>${s.reps}</strong>
+                      <span>reps (${ex.repRange[0]}-${ex.repRange[1]})</span>
+                    </div>
+                    <button class="step-btn" data-step="${exIdx}:${sIdx}:reps:1">+</button>
+                  </div>
+                </div>
+
+                <!-- RPE (Esforço Percebido / RIR) -->
+                <div class="rpe-row">
+                  <span style="font-size:11.5px;color:var(--text-dim);font-weight:700">RPE (RIR ${Math.max(0, 10 - s.rpe)})</span>
+                  <div class="rpe-pills">
+                    ${[6, 7, 8, 9, 10].map((v) => `
+                      <button class="rpe-pill ${Number(s.rpe) === v ? 'active' : ''}" data-set-rpe="${exIdx}:${sIdx}:${v}">${v}</button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <!-- Botão Gigante 1-Toque (Dispara Cronômetro Automático) -->
+                <button class="set-complete-btn" data-toggle-set="${exIdx}:${sIdx}">
+                  ${s.done ? '✓ SÉRIE CONCLUÍDA' : `✓ CONCLUIR SÉRIE  •  ⏱️ ${item.restSec}s`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+
+          <div class="row-between">
+            <button class="btn btn-secondary btn-sm" data-add-set="${exIdx}:working">+ Série Trabalho</button>
+            <button class="btn btn-ghost btn-sm" data-add-set="${exIdx}:dropset">+ Drop / Aquec.</button>
+          </div>
+        </article>
+      `;
+    }).join('')}
+
+    <!-- Finalizar Sessão -->
+    <button class="btn btn-primary btn-full" id="btnFinishWorkout" style="min-height:54px;font-size:15px">
+      🏆 FINALIZAR E SALVAR TREINO
+    </button>
+  `;
+}
+
+// ============================================================================
+// VIEW 3: NUTRIÇÃO, MACROS, FOTO IA & CICLAGEM
+// ============================================================================
+function renderNutrition() {
+  const { consumed, waterMl, targets } = getTodayTotals();
+  const meals = getTodayMeals();
+  const pct = (v, t) => Math.min(100, Math.round((v / Math.max(1, t)) * 100));
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🍽️ Meta Nutricional de Hoje</div>
+          <div class="card-subtitle">
+            ${state.dayMode === 'heavy' ? 'Treino Pesado (+15% Carbo)' : state.dayMode === 'rest' ? 'Dia de Descanso (-15% Carbo)' : 'Dia de Treino Normal'}
+            ${targets.cardioBonus > 0 ? ` • +${targets.cardioBonus} kcal Cardio` : ''}
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-xs" id="btnToggleCarbCycle">
+          ${state.profile.carbCycling ? '⚡ Ciclagem ON' : 'Ciclagem OFF'}
+        </button>
+      </div>
+
+      <div class="stats-3" style="margin-bottom:12px">
+        <div class="mini-stat">
+          <div class="val text-lime">${Math.round(consumed.kcal)}</div>
+          <div class="lbl">de ${targets.targetCalories} kcal</div>
+        </div>
+        <div class="mini-stat">
+          <div class="val" style="color:var(--protein)">${Math.round(consumed.p)}g</div>
+          <div class="lbl">Prot. / ${targets.proteinG}g</div>
+        </div>
+        <div class="mini-stat">
+          <div class="val" style="color:var(--carbs)">${Math.round(consumed.c)}g</div>
+          <div class="lbl">Carb. / ${targets.carbsG}g</div>
+        </div>
+      </div>
+
+      <div class="macro-stack">
+        <div>
+          <div class="macro-row-top"><strong style="color:var(--fat)">Gorduras</strong><span>${Math.round(consumed.f)} / ${targets.fatG}g</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct(consumed.f, targets.fatG)}%;background:var(--fat)"></div></div>
+        </div>
+        <div>
+          <div class="macro-row-top"><strong style="color:var(--cyan)">Hidratação</strong><span>${waterMl} / ${targets.waterMl} ml</span></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct(waterMl, targets.waterMl)}%;background:var(--cyan)"></div></div>
+        </div>
+      </div>
+
+      <div class="water-actions">
+        <button class="btn btn-cyan btn-sm" data-add-water="250">💧 +250 ml</button>
+        <button class="btn btn-cyan btn-sm" data-add-water="500">💧 +500 ml</button>
+        <button class="btn btn-ghost btn-sm" data-add-water="-250" title="Remover 250ml">−250</button>
+      </div>
+    </section>
+
+    <!-- Ações Rápidas: Foto IA + Alimento Rápido -->
+    <div class="stats-2">
+      <button class="btn btn-primary btn-full" data-open-photo-ai>📸 Foto do Prato (IA)</button>
+      <button class="btn btn-secondary btn-full" id="btnOpenQuickFood">➕ Alimento Rápido</button>
+    </div>
+
+    <!-- Refeições Favoritas (1 Toque) -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">⭐ Refeições Favoritas (1 toque)</div>
+      </div>
+      <div class="list-stack">
+        ${FAVORITE_MEALS.map((fav) => {
+          const calc = fav.items.reduce((acc, it) => {
+            const food = FOOD_DB.find((x) => x.id === it.foodId);
+            if (!food) return acc;
+            const m = calcItemMacros(food, it.grams);
+            return { kcal: acc.kcal + m.kcal, p: acc.p + m.p, c: acc.c + m.c, f: acc.f + m.f };
+          }, { kcal: 0, p: 0, c: 0, f: 0 });
+          return `
+            <div class="list-item">
+              <div class="list-item-main">
+                <div class="list-item-title">${esc(fav.title)}</div>
+                <div class="list-item-sub">${Math.round(calc.kcal)} kcal • P ${Math.round(calc.p)}g • C ${Math.round(calc.c)}g • G ${Math.round(calc.f)}g</div>
+              </div>
+              <button class="btn btn-secondary btn-xs" data-log-fav="${fav.id}">+ Somar</button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+
+    <!-- Diário de Refeições de Hoje -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">📒 Diário de Hoje (${meals.length})</div>
+      </div>
+      <div class="list-stack">
+        ${meals.length === 0 ? '<div class="text-dim">Nenhuma refeição registrada hoje ainda.</div>' : meals.map((m) => `
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">${esc(m.title)} ${m.aiAnalyzed ? '<span class="badge badge-purple" style="margin-left:4px">IA</span>' : ''}</div>
+              <div class="list-item-sub">${Math.round(m.kcal)} kcal • P ${Math.round(m.p)}g • C ${Math.round(m.c)}g • G ${Math.round(m.f)}g</div>
+            </div>
+            <button class="btn btn-ghost btn-xs" data-del-meal="${m.id}">✕</button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// VIEW 4: CARDIO & GASTO CALÓRICO REAL
+// ============================================================================
+function renderCardio() {
+  const logs = getTodayCardio();
+  const totalKcal = logs.reduce((a, c) => a + Number(c.kcal || 0), 0);
+  const totalMin = logs.reduce((a, c) => a + Number(c.durationMin || 0), 0);
+  const totalKm = logs.reduce((a, c) => a + Number(c.distanceKm || 0), 0);
+
+  return `
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🏃 Cardio & Gasto Real</div>
+          <div class="card-subtitle">Integrado automaticamente à sua meta calórica</div>
+        </div>
+        <button class="btn btn-xs ${state.profile.syncCardioToDiet ? 'btn-primary' : 'btn-ghost'}" id="btnToggleCardioSync">
+          ${state.profile.syncCardioToDiet ? '🔗 Soma na Dieta' : 'Off na Dieta'}
+        </button>
+      </div>
+      <div class="stats-3">
+        <div class="mini-stat"><div class="val text-lime">${totalKcal}</div><div class="lbl">kcal hoje</div></div>
+        <div class="mini-stat"><div class="val" style="color:var(--cyan)">${totalMin}m</div><div class="lbl">Tempo</div></div>
+        <div class="mini-stat"><div class="val">${totalKm.toFixed(1)}</div><div class="lbl">km</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title" style="margin-bottom:12px">➕ Registrar Sessão de Cardio</div>
+      <form id="formCardio">
+        <div class="field">
+          <label>Modalidade</label>
+          <select class="select" name="modality" id="cardioMod">
+            ${CARDIO_MODALITIES.map((m) => `<option value="${m.id}">${m.icon} ${esc(m.label)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label>Tempo (minutos)</label>
+            <input class="input" type="number" name="durationMin" id="cardioMin" value="30" min="5" max="240" required />
+          </div>
+          <div class="field">
+            <label>Distância (km)</label>
+            <input class="input" type="number" step="0.1" name="distanceKm" id="cardioKm" value="3.5" min="0" max="100" />
+          </div>
+        </div>
+        <div class="mini-stat" id="cardioPreview" style="margin-bottom:12px"></div>
+        <button class="btn btn-primary btn-full" type="submit">🔥 SALVAR CARDIO E ATUALIZAR META</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-title" style="margin-bottom:10px">🗓️ Histórico de Hoje</div>
+      <div class="list-stack">
+        ${logs.length === 0 ? '<div class="text-dim">Nenhum cardio registrado hoje.</div>' : logs.map((c) => `
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">${c.icon} ${esc(c.label)} • ${c.durationMin} min</div>
+              <div class="list-item-sub">${c.distanceKm > 0 ? `${c.distanceKm} km • Pace ${c.paceStr} • ` : ''}<strong style="color:var(--accent)">${c.kcal} kcal</strong></div>
+            </div>
+            <button class="btn btn-ghost btn-xs" data-del-cardio="${c.id}">✕</button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// VIEW 5: FADIGA, MAPA MUSCULAR, RADAR DE EQUILÍBRIO & HISTÓRICO DE PRs
+// ============================================================================
+function renderAnalytics() {
+  const recoveryMap = computeMuscleRecovery(state.workoutHistory);
+  const alerts = getMuscleBalanceAlerts(recoveryMap);
+  const stats = getExerciseStats(selectedChartExercise, state.workoutHistory);
+  const detail = selectedMuscleDetail ? recoveryMap[selectedMuscleDetail] : null;
+
+  return `
+    <!-- Mapa Muscular de Recuperação (Heatmap Completo) -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🧬 Mapa de Recuperação (Heatmap)</div>
+          <div class="card-subtitle">Toque em qualquer músculo para ver status</div>
+        </div>
+      </div>
+      ${renderBodyMapSVG({ mode: 'heatmap', recoveryMap, compact: false })}
+      <div class="legend-row">
+        <span><i class="dot" style="background:var(--ok)"></i>≥80% Pronto</span>
+        <span><i class="dot" style="background:var(--warn)"></i>45–79% Moderado</span>
+        <span><i class="dot" style="background:var(--danger)"></i>&lt;45% Fadigado</span>
+      </div>
+
+      ${detail ? `
+        <div class="mini-stat mt-12" style="border-color:${detail.color}">
+          <div class="row-between">
+            <strong>${esc(detail.name)}</strong>
+            <span class="badge ${detail.status === 'recovered' ? 'badge-green' : detail.status === 'moderate' ? 'badge-amber' : 'badge-red'}">${detail.recoveryPct}% • ${esc(detail.label)}</span>
+          </div>
+          <div class="text-dim mt-8">
+            Séries nos últimos 7 dias: <strong>${detail.weeklySets} / ${detail.idealWeeklySets}</strong>
+            ${detail.hoursSince !== null ? ` • Último estímulo há <strong>${detail.hoursSince}h</strong>` : ' • Sem estímulo nos últimos 7 dias'}
+            ${detail.hoursToFull > 0 ? ` • 100% em ~${detail.hoursToFull}h` : ''}
+          </div>
+        </div>
+      ` : ''}
+    </section>
+
+    <!-- Radar de Equilíbrio Muscular -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">🕸️ Radar de Equilíbrio Semanal</div>
+          <div class="card-subtitle">Volume realizado vs. volume ideal (séries/semana)</div>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="radarCanvas"></canvas>
+      </div>
+      ${alerts.length ? `
+        <div class="prog-banner mt-12" style="background:rgba(239,68,68,0.12);border-color:rgba(239,68,68,0.35);color:#FECACA">
+          <span>⚠️ <strong>Ficando para trás:</strong> ${alerts.slice(0, 3).map((a) => `${a.name} (${a.weeklySets}/${a.idealWeeklySets} sér.)`).join(', ')}</span>
+        </div>
+      ` : '<div class="badge badge-green mt-8">✅ Equilíbrio muscular semanal em dia!</div>'}
+    </section>
+
+    <!-- Histórico por Exercício & PRs -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">📈 Evolução & Recordes (PR)</div>
+      </div>
+      <div class="field">
+        <select class="select" id="selChartEx">
+          ${EXERCISES.map((e) => `<option value="${e.id}" ${e.id === selectedChartExercise ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}
+        </select>
+      </div>
+
+      <div class="stats-3" style="margin-bottom:12px">
+        <div class="mini-stat"><div class="val text-lime">${stats.prWeightKg}kg</div><div class="lbl">PR Carga</div></div>
+        <div class="mini-stat"><div class="val" style="color:var(--purple)">${stats.pr1RM}kg</div><div class="lbl">1RM Est.</div></div>
+        <div class="mini-stat"><div class="val" style="color:var(--cyan)">${stats.prVolumeKg}</div><div class="lbl">Melhor Vol.</div></div>
+      </div>
+
+      <div class="seg-control" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
+        <button class="seg-btn ${selectedChartMetric === 'maxKg' ? 'active' : ''}" data-chart-metric="maxKg">Carga Máx (kg)</button>
+        <button class="seg-btn ${selectedChartMetric === 'volumeKg' ? 'active' : ''}" data-chart-metric="volumeKg">Volume Total (kg)</button>
+      </div>
+
+      <div class="chart-box">
+        <canvas id="progressCanvas"></canvas>
+      </div>
+    </section>
+  `;
+}
+
+// ============================================================================
+// MODAIS (BOTTOM SHEETS): TROCA INTELIGENTE, GUIA, FOTO IA, ALIMENTO, PERFIL
+// ============================================================================
+function openSwapSheet(exIdx) {
+  const item = state.activeWorkout.exercises[exIdx];
+  const orig = getExerciseById(item.exerciseId);
+  const firstWork = item.sets.find((s) => s.setType !== 'warmup') || item.sets[0];
+  const curKg = firstWork ? firstWork.weightKg : orig.defaultKg;
+  const swaps = getSmartSwaps(orig.id, state.profile.gymType, curKg);
+
+  openSheet(`
+    <div class="card-header">
+      <div>
+        <div class="card-title">🔄 Aparelho Ocupado — Troca Inteligente</div>
+        <div class="card-subtitle">Substituindo: <strong>${esc(orig.name)}</strong> (${esc(orig.subLabel)})</div>
+      </div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+    <div class="list-stack">
+      ${swaps.map((s) => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title">${esc(s.exercise.name)}</div>
+            <div class="list-item-sub">
+              ${s.exactPortion ? '<span class="badge badge-lime">Mesma porção</span>' : '<span class="badge badge-slate">Mesmo grupo</span>'}
+              <span> • ${esc(s.exercise.equipment)} • Carga equiv.: <strong style="color:var(--text)">${s.suggestedKg} kg</strong></span>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-xs" data-confirm-swap="${exIdx}:${s.exercise.id}:${s.suggestedKg}">Trocar</button>
+        </div>
+      `).join('')}
+    </div>
+  `);
+}
+
+function openExerciseGuideSheet(exerciseId) {
+  const ex = getExerciseById(exerciseId);
+  openSheet(`
+    <div class="card-header">
+      <div>
+        <div class="card-title">ℹ️ ${esc(ex.name)}</div>
+        <div class="card-subtitle">${esc(ex.subLabel)} • ${esc(ex.equipment)}</div>
+      </div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+
+    <!-- Demonstração Visual Animada (Vetor Execução) -->
+    <div class="mini-stat" style="text-align:center;margin-bottom:12px;background:linear-gradient(135deg,#121A26,#0E131B)">
+      <svg width="220" height="88" viewBox="0 0 220 88" xmlns="http://www.w3.org/2000/svg">
+        <rect x="20" y="64" width="180" height="8" rx="4" fill="#263144"/>
+        <circle cx="52" cy="48" r="10" fill="#B8FF3B" opacity="0.25"/>
+        <circle cx="52" cy="48" r="6" fill="#B8FF3B"/>
+        <line x1="64" y1="54" x2="150" y2="54" stroke="#94A3B8" stroke-width="6" stroke-linecap="round"/>
+        <g>
+          <animateTransform attributeName="transform" type="translate" values="0,12; 0,-18; 0,12" dur="2.6s" repeatCount="indefinite"/>
+          <line x1="88" y1="30" x2="132" y2="30" stroke="#B8FF3B" stroke-width="5" stroke-linecap="round"/>
+          <rect x="80" y="18" width="10" height="24" rx="3" fill="#B8FF3B"/>
+          <rect x="130" y="18" width="10" height="24" rx="3" fill="#B8FF3B"/>
+        </g>
+        <text x="110" y="83" fill="#94A3B8" font-size="9.5" text-anchor="middle" font-family="Inter,sans-serif">Cadência sugerida: 2-3s excêntrica • 1s concêntrica</text>
+      </svg>
+    </div>
+
+    <div style="margin-bottom:10px">
+      <div class="badge badge-lime" style="margin-bottom:6px">PASSO A PASSO</div>
+      <ol style="margin:0;padding-left:18px;font-size:13px;color:var(--text)">
+        ${ex.steps.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
+      </ol>
+    </div>
+    <div style="margin-bottom:10px">
+      <div class="badge badge-green" style="margin-bottom:6px">DICAS DE POSTURA</div>
+      <ul style="margin:0;padding-left:18px;font-size:13px;color:#CBD5E1">
+        ${ex.posture.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
+      </ul>
+    </div>
+    <div>
+      <div class="badge badge-red" style="margin-bottom:6px">ERROS COMUNS A EVITAR</div>
+      <ul style="margin:0;padding-left:18px;font-size:13px;color:#FCA5A5">
+        ${ex.mistakes.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
+      </ul>
+    </div>
+  `);
+}
+
+function openPhotoAISheet() {
+  pendingMealDraft = { imageDataUrl: '', items: [], note: '' };
+  openSheet(`
+    <div class="card-header">
+      <div class="card-title">📸 Análise de Prato por Foto (IA)</div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+
+    <label class="photo-drop" style="display:block;margin-bottom:12px">
+      <input type="file" accept="image/*" capture="environment" id="inpMealPhoto" style="display:none" />
+      <div style="font-size:24px">📷</div>
+      <div style="font-weight:700;font-size:13.5px;margin-top:4px">Tirar foto ou escolher da galeria</div>
+      <div class="text-dim" style="font-size:11.5px">A IA estima os alimentos e você pode editar cada grama</div>
+      <img id="mealPhotoPreview" class="photo-preview hidden" alt="Prévia do prato" />
+    </label>
+
+    <div class="field">
+      <label>Descrição rápida (opcional — ex.: "200g arroz, 180g frango, feijão e salada")</label>
+      <input class="input" id="inpMealDesc" placeholder="Ex.: 200g arroz, 180g frango, 100g feijão" />
+    </div>
+
+    <button class="btn btn-primary btn-full" id="btnRunPhotoAI">✨ ANALISAR REFEIÇÃO COM IA</button>
+
+    <div id="aiMealResultBox" class="mt-12"></div>
+  `);
+}
+
+function renderAIMealDraftResult() {
+  const box = $('#aiMealResultBox');
+  if (!box || !pendingMealDraft) return;
+  const items = pendingMealDraft.items || [];
+  if (!items.length) {
+    box.innerHTML = '<div class="text-dim">Envie uma foto ou digite os alimentos e clique em Analisar.</div>';
+    return;
+  }
+  const tot = items.reduce(
+    (a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }),
+    { kcal: 0, p: 0, c: 0, f: 0 }
+  );
+
+  box.innerHTML = `
+    <div class="text-dim" style="margin-bottom:8px;font-size:11.5px">${esc(pendingMealDraft.note)}</div>
+    <div class="list-stack" style="margin-bottom:12px">
+      ${items.map((it, idx) => `
+        <div class="list-item">
+          <div class="list-item-main">
+            <div class="list-item-title">${esc(it.name)}</div>
+            <div class="list-item-sub">${Math.round(it.kcal)} kcal • P ${it.p}g • C ${it.c}g • G ${it.f}g</div>
+          </div>
+          <div class="row-gap">
+            <input class="input" type="number" min="5" max="1500" value="${it.grams}" data-edit-draft-g="${idx}"
+              style="width:74px;min-height:36px;padding:4px 8px;text-align:center;font-weight:700" />
+            <span class="text-dim">g</span>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+    <div class="mini-stat" style="margin-bottom:10px">
+      <div class="row-between">
+        <strong>Total Estimado</strong>
+        <strong class="text-lime">${Math.round(tot.kcal)} kcal</strong>
+      </div>
+      <div class="text-dim">Proteína ${Math.round(tot.p)}g • Carbo ${Math.round(tot.c)}g • Gordura ${Math.round(tot.f)}g</div>
+    </div>
+    <button class="btn btn-primary btn-full" id="btnConfirmAIMeal">✅ ABATER DA META DE HOJE</button>
+  `;
+}
+
+function openQuickFoodSheet() {
+  const allFoods = [...(state.customFoods || []), ...FOOD_DB];
+  openSheet(`
+    <div class="card-header">
+      <div class="card-title">➕ Adicionar Alimento Rápido</div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+    <div class="list-stack" style="margin-bottom:14px">
+      ${allFoods.map((f) => {
+        const m = calcItemMacros(f, f.defaultG);
+        return `
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">${esc(f.name)} (${f.defaultG}g)</div>
+              <div class="list-item-sub">${m.kcal} kcal • P ${m.p}g • C ${m.c}g • G ${m.f}g</div>
+            </div>
+            <button class="btn btn-secondary btn-xs" data-quick-food="${f.id}">+ Add</button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <div class="divider"></div>
+    <div class="card-title" style="margin-bottom:8px">Cadastrar Alimento Personalizado (por 100g)</div>
+    <form id="formCustomFood">
+      <div class="field"><label>Nome</label><input class="input" name="name" placeholder="Ex.: Tapioca recheada" required /></div>
+      <div class="form-grid-2">
+        <div class="field"><label>Kcal (100g)</label><input class="input" type="number" name="kcal" value="220" required /></div>
+        <div class="field"><label>Porção padrão (g)</label><input class="input" type="number" name="defaultG" value="100" required /></div>
+        <div class="field"><label>Proteína (g)</label><input class="input" type="number" step="0.1" name="p" value="12" required /></div>
+        <div class="field"><label>Carbo (g)</label><input class="input" type="number" step="0.1" name="c" value="35" required /></div>
+      </div>
+      <div class="field"><label>Gordura (g)</label><input class="input" type="number" step="0.1" name="f" value="4" required /></div>
+      <button class="btn btn-primary btn-full" type="submit">Salvar e Adicionar Hoje</button>
+    </form>
+  `);
+}
+
+function openProfileSheet() {
+  const p = state.profile;
+  const calc = calculateMetabolics(p);
+
+  openSheet(`
+    <div class="card-header">
+      <div>
+        <div class="card-title">👤 Perfil, Onboarding & Metas</div>
+        <div class="card-subtitle">TMB, GET e Macros calculados automaticamente</div>
+      </div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+
+    <div class="stats-3" style="margin-bottom:12px" id="profileCalcBox">
+      <div class="mini-stat"><div class="val">${calc.bmr}</div><div class="lbl">TMB (kcal)</div></div>
+      <div class="mini-stat"><div class="val" style="color:var(--cyan)">${calc.tdee}</div><div class="lbl">GET (kcal)</div></div>
+      <div class="mini-stat"><div class="val text-lime">${calc.targetCalories}</div><div class="lbl">Meta / dia</div></div>
+    </div>
+
+    <form id="formProfile">
+      <div class="form-grid-2">
+        <div class="field"><label>Nome</label><input class="input" name="name" value="${esc(p.name)}" required /></div>
+        <div class="field"><label>Sexo</label>
+          <select class="select" name="sex">
+            <option value="M" ${p.sex === 'M' ? 'selected' : ''}>Masculino</option>
+            <option value="F" ${p.sex === 'F' ? 'selected' : ''}>Feminino</option>
+          </select>
+        </div>
+        <div class="field"><label>Idade</label><input class="input" type="number" name="age" value="${p.age}" min="14" max="90" /></div>
+        <div class="field"><label>Altura (cm)</label><input class="input" type="number" name="heightCm" value="${p.heightCm}" /></div>
+        <div class="field"><label>Peso atual (kg)</label><input class="input" type="number" step="0.5" name="weightKg" value="${p.weightKg}" /></div>
+        <div class="field"><label>Meta de peso (kg)</label><input class="input" type="number" step="0.5" name="targetWeightKg" value="${p.targetWeightKg}" /></div>
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field"><label>Objetivo</label>
+          <select class="select" name="goal">
+            <option value="hypertrophy" ${p.goal === 'hypertrophy' ? 'selected' : ''}>Hipertrofia Limpa</option>
+            <option value="fat_loss" ${p.goal === 'fat_loss' ? 'selected' : ''}>Definição / Emagrec.</option>
+            <option value="strength" ${p.goal === 'strength' ? 'selected' : ''}>Força Máxima</option>
+            <option value="recomp" ${p.goal === 'recomp' ? 'selected' : ''}>Recomposição Corporal</option>
+          </select>
+        </div>
+        <div class="field"><label>Nível</label>
+          <select class="select" name="level">
+            <option value="beginner" ${p.level === 'beginner' ? 'selected' : ''}>Iniciante</option>
+            <option value="intermediate" ${p.level === 'intermediate' ? 'selected' : ''}>Intermediário</option>
+            <option value="advanced" ${p.level === 'advanced' ? 'selected' : ''}>Avançado</option>
+          </select>
+        </div>
+        <div class="field"><label>Dias/semana</label><input class="input" type="number" name="daysPerWeek" value="${p.daysPerWeek}" min="2" max="7" /></div>
+        <div class="field"><label>Tempo máx (min)</label><input class="input" type="number" name="maxMinutes" value="${p.maxMinutes}" min="25" max="150" /></div>
+      </div>
+
+      <div class="field">
+        <label>Tipo de Academia (adapta fichas e trocas automaticamente)</label>
+        <select class="select" name="gymType">
+          <option value="full" ${p.gymType === 'full' ? 'selected' : ''}>Academia Completa</option>
+          <option value="neighborhood" ${p.gymType === 'neighborhood' ? 'selected' : ''}>Academia de Bairro</option>
+          <option value="condo" ${p.gymType === 'condo' ? 'selected' : ''}>Condomínio / Básica</option>
+          <option value="home" ${p.gymType === 'home' ? 'selected' : ''}>Em Casa (Halteres / Peso Corp.)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label>Músculos Prioritários (toque no corpo abaixo para marcar/desmarcar)</label>
+        <div id="priorityBodyContainer">
+          ${renderBodyMapSVG({ mode: 'priority', selectedPriorities: p.priorityMuscles, compact: true })}
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Chave API Gemini (Opcional — para leitura real de foto de prato por IA)</label>
+        <input class="input" type="password" name="geminiApiKey" value="${esc(p.geminiApiKey || '')}" placeholder="AIza... (deixe vazio para modo offline TACO)" />
+      </div>
+
+      <button class="btn btn-primary btn-full" type="submit">💾 SALVAR PERFIL E RECALCULAR METAS</button>
+      <button class="btn btn-ghost btn-full mt-8" type="button" id="btnResetDemo">↺ Restaurar Dados Demo</button>
+    </form>
+  `);
+}
+
+// ============================================================================
+// RENDERIZAÇÃO PRINCIPAL & EVENTOS
+// ============================================================================
+function updateCardioPreview() {
+  const box = $('#cardioPreview');
+  if (!box) return;
+  const mod = $('#cardioMod')?.value || 'run';
+  const min = $('#cardioMin')?.value || 30;
+  const km = $('#cardioKm')?.value || 0;
+  const m = calculateCardioMetrics(mod, min, km, state.profile.weightKg);
+  box.innerHTML = `
+    <div class="row-between">
+      <span>Estimativa real (${state.profile.weightKg} kg)</span>
+      <strong class="text-lime">${m.kcal} kcal</strong>
+    </div>
+    <div class="text-dim">Ritmo/Pace: <strong>${m.paceStr}</strong></div>
+  `;
+}
+
+function render() {
+  saveState(state);
+
+  // Atualizar estado da barra inferior
+  $$('.nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === currentTab);
+  });
+
+  const view = $('#mainView');
+  if (currentTab === 'dashboard') view.innerHTML = renderDashboard();
+  else if (currentTab === 'workout') view.innerHTML = renderWorkout();
+  else if (currentTab === 'nutrition') view.innerHTML = renderNutrition();
+  else if (currentTab === 'cardio') {
+    view.innerHTML = renderCardio();
+    updateCardioPreview();
+  } else if (currentTab === 'analytics') {
+    view.innerHTML = renderAnalytics();
+    const rec = computeMuscleRecovery(state.workoutHistory);
+    drawRadarChart($('#radarCanvas'), rec);
+    const st = getExerciseStats(selectedChartExercise, state.workoutHistory);
+    drawProgressionChart($('#progressCanvas'), st.points, selectedChartMetric);
+  }
+}
+
+// ---------- Delegação Global de Eventos ----------
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+
+  // Navegação inferior
+  const navBtn = t.closest('.nav-item');
+  if (navBtn) {
+    currentTab = navBtn.dataset.tab;
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+
+  // Atalho de navegação interna
+  const gotoBtn = t.closest('[data-goto]');
+  if (gotoBtn) {
+    currentTab = gotoBtn.dataset.goto;
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+
+  // Perfil / Onboarding
+  if (t.closest('#btnOpenProfile')) {
+    openProfileSheet();
+    return;
+  }
+
+  // Fechar Bottom Sheet
+  if (t.id === 'sheetBackdrop' || t.closest('[data-close-sheet]')) {
+    closeSheet();
+    return;
+  }
+
+  // Modo do dia (Ciclagem de Carboidratos)
+  const dayModeBtn = t.closest('[data-day-mode]');
+  if (dayModeBtn) {
+    state.dayMode = dayModeBtn.dataset.dayMode;
+    showToast(`Modo alterado: ${dayModeBtn.textContent.trim()}`);
+    render();
+    return;
+  }
+
+  // Água (+250 / +500 / -250)
+  const waterBtn = t.closest('[data-add-water]');
+  if (waterBtn) {
+    const delta = Number(waterBtn.dataset.addWater);
+    const key = todayISO();
+    const cur = Number((state.waterByDate || {})[key] || 0);
+    state.waterByDate[key] = Math.max(0, cur + delta);
+    showToast(delta > 0 ? `💧 +${delta} ml registrados!` : `💧 ${delta} ml`);
+    render();
+    return;
+  }
+
+  // Clique em músculo no Mapa Corporal SVG
+  const muscleEl = t.closest('.muscle-zone');
+  if (muscleEl) {
+    const mKey = muscleEl.dataset.muscle;
+    if (t.closest('#priorityBodyContainer')) {
+      const list = state.profile.priorityMuscles || [];
+      if (list.includes(mKey)) {
+        state.profile.priorityMuscles = list.filter((x) => x !== mKey);
+      } else {
+        state.profile.priorityMuscles = [...list, mKey];
+      }
+      $('#priorityBodyContainer').innerHTML = renderBodyMapSVG({
+        mode: 'priority',
+        selectedPriorities: state.profile.priorityMuscles,
+        compact: true
+      });
+      return;
+    }
+    selectedMuscleDetail = mKey;
+    if (currentTab === 'dashboard') {
+      currentTab = 'analytics';
+    }
+    render();
+    return;
+  }
+
+  // Selecionar dia da ficha
+  const dayBtn = t.closest('[data-select-day]');
+  if (dayBtn) {
+    const idx = Number(dayBtn.dataset.selectDay);
+    state.profile.activeDayIndex = idx;
+    state.activeWorkout = createActiveSessionFromPlan(state, state.activeWorkout.splitKey, idx);
+    showToast(`Ficha carregada: ${state.activeWorkout.title}`);
+    render();
+    return;
+  }
+
+  // Aplicar sugestão de progressão automática IA
+  const progBtn = t.closest('[data-apply-prog]');
+  if (progBtn) {
+    const exIdx = Number(progBtn.dataset.applyProg);
+    const newKg = Number(progBtn.dataset.progKg);
+    state.activeWorkout.exercises[exIdx].sets.forEach((s) => {
+      if (s.setType !== 'warmup' && !s.done) s.weightKg = newKg;
+    });
+    showToast(`⚡ Carga atualizada para ${newKg} kg!`);
+    render();
+    return;
+  }
+
+  // Steppers de carga / reps (1 mão)
+  const stepBtn = t.closest('[data-step]');
+  if (stepBtn) {
+    const [exIdx, sIdx, field, delta] = stepBtn.dataset.step.split(':');
+    const set = state.activeWorkout.exercises[Number(exIdx)].sets[Number(sIdx)];
+    const nextVal = Math.max(0, Number(set[field]) + Number(delta));
+    set[field] = field === 'reps' ? Math.round(nextVal) : Math.round(nextVal * 2) / 2;
+    render();
+    return;
+  }
+
+  // RPE Pills
+  const rpeBtn = t.closest('[data-set-rpe]');
+  if (rpeBtn) {
+    const [exIdx, sIdx, val] = rpeBtn.dataset.setRpe.split(':');
+    state.activeWorkout.exercises[Number(exIdx)].sets[Number(sIdx)].rpe = Number(val);
+    render();
+    return;
+  }
+
+  // Concluir Série (dispara cronômetro automático + feedback tátil)
+  const doneBtn = t.closest('[data-toggle-set]');
+  if (doneBtn) {
+    const [exIdx, sIdx] = doneBtn.dataset.toggleSet.split(':').map(Number);
+    const item = state.activeWorkout.exercises[exIdx];
+    const set = item.sets[sIdx];
+    set.done = !set.done;
+    if (set.done) {
+      if (!state.activeWorkout.startedAt) state.activeWorkout.startedAt = new Date().toISOString();
+      playTickBeep(880, 0.08);
+      if (navigator.vibrate) navigator.vibrate(45);
+      const ex = getExerciseById(item.exerciseId);
+      const rest = set.setType === 'warmup' ? 45 : item.restSec;
+      startRestTimer(rest, ex.name);
+    }
+    render();
+    return;
+  }
+
+  // Adicionar / Remover Série
+  const addSetBtn = t.closest('[data-add-set]');
+  if (addSetBtn) {
+    const [exIdx, type] = addSetBtn.dataset.addSet.split(':');
+    const item = state.activeWorkout.exercises[Number(exIdx)];
+    const last = item.sets[item.sets.length - 1] || { weightKg: 20, reps: 10, rpe: 8 };
+    item.sets.push({
+      id: `${item.exerciseId}_${Date.now()}`,
+      setType: type,
+      weightKg: type === 'dropset' ? Math.max(0, Math.round((last.weightKg * 0.75) / 2.5) * 2.5) : last.weightKg,
+      reps: last.reps,
+      rpe: 8,
+      done: false
+    });
+    render();
+    return;
+  }
+
+  const delSetBtn = t.closest('[data-del-set]');
+  if (delSetBtn) {
+    const [exIdx, sIdx] = delSetBtn.dataset.delSet.split(':').map(Number);
+    const item = state.activeWorkout.exercises[exIdx];
+    if (item.sets.length > 1) {
+      item.sets.splice(sIdx, 1);
+      render();
+    }
+    return;
+  }
+
+  // Abrir Troca Inteligente / Confirmar Troca
+  const swapBtn = t.closest('[data-ex-swap]');
+  if (swapBtn) {
+    openSwapSheet(Number(swapBtn.dataset.exSwap));
+    return;
+  }
+
+  const confirmSwapBtn = t.closest('[data-confirm-swap]');
+  if (confirmSwapBtn) {
+    const [exIdx, newExId, eqKg] = confirmSwapBtn.dataset.confirmSwap.split(':');
+    const item = state.activeWorkout.exercises[Number(exIdx)];
+    const newEx = getExerciseById(newExId);
+    item.exerciseId = newEx.id;
+    item.restSec = newEx.restSec;
+    item.sets.forEach((s) => {
+      if (!s.done) {
+        s.weightKg = s.setType === 'warmup'
+          ? Math.max(0, Math.round((Number(eqKg) * 0.55) / 2.5) * 2.5)
+          : Number(eqKg);
+      }
+    });
+    closeSheet();
+    showToast(`🔄 Trocado para ${newEx.name} (${eqKg} kg equiv.)`);
+    render();
+    return;
+  }
+
+  // Guia do Exercício
+  const guideBtn = t.closest('[data-ex-guide]');
+  if (guideBtn) {
+    openExerciseGuideSheet(guideBtn.dataset.exGuide);
+    return;
+  }
+
+  // Finalizar Treino -> Salvar no Histórico e Atualizar Heatmap / PRs
+  if (t.closest('#btnFinishWorkout')) {
+    const aw = state.activeWorkout;
+    const allSets = [];
+    aw.exercises.forEach((item) => {
+      item.sets.forEach((s) => {
+        if (s.done) allSets.push({ exerciseId: item.exerciseId, ...s });
+      });
+    });
+    if (!allSets.length) {
+      showToast('Conclua pelo menos 1 série antes de finalizar!');
+      return;
+    }
+    state.workoutHistory.unshift({
+      id: `w_${Date.now()}`,
+      title: aw.title,
+      date: new Date().toISOString(),
+      durationSec: aw.startedAt ? Math.round((Date.now() - new Date(aw.startedAt).getTime()) / 1000) : 3000,
+      sets: allSets
+    });
+    stopRestTimer();
+    const splitDays = (SPLITS[aw.splitKey] || SPLITS.ABCDE).days.length;
+    const nextIdx = (aw.dayIndex + 1) % splitDays;
+    state.profile.activeDayIndex = nextIdx;
+    state.activeWorkout = createActiveSessionFromPlan(state, aw.splitKey, nextIdx);
+    showToast('🏆 Treino salvo! Mapa de fadiga e PRs atualizados!');
+    currentTab = 'analytics';
+    render();
+    return;
+  }
+
+  // Cronômetro controles
+  if (t.id === 'btnRestMinus') { adjustRestTimer(-15); return; }
+  if (t.id === 'btnRestPlus') { adjustRestTimer(15); return; }
+  if (t.id === 'btnRestSkip') { stopRestTimer(); return; }
+
+  // Nutrição: Foto IA / Alimento Rápido / Favoritas / Ciclagem / Deletar
+  if (t.closest('[data-open-photo-ai]')) { openPhotoAISheet(); return; }
+  if (t.closest('#btnOpenQuickFood')) { openQuickFoodSheet(); return; }
+
+  if (t.closest('#btnRunPhotoAI')) {
+    const btn = $('#btnRunPhotoAI');
+    btn.disabled = true;
+    btn.textContent = '⏳ Analisando prato...';
+    const desc = $('#inpMealDesc')?.value || '';
+    const res = await analyzeMealWithAI({
+      apiKey: state.profile.geminiApiKey,
+      imageDataUrl: pendingMealDraft?.imageDataUrl || '',
+      description: desc
+    });
+    pendingMealDraft.items = res.items;
+    pendingMealDraft.note = res.note;
+    pendingMealDraft.source = res.source;
+    btn.disabled = false;
+    btn.textContent = '✨ REANALISAR REFEIÇÃO';
+    renderAIMealDraftResult();
+    return;
+  }
+
+  if (t.closest('#btnConfirmAIMeal')) {
+    const items = pendingMealDraft?.items || [];
+    if (!items.length) return;
+    const tot = items.reduce(
+      (a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }),
+      { kcal: 0, p: 0, c: 0, f: 0 }
+    );
+    state.meals.unshift({
+      id: `m_${Date.now()}`,
+      date: todayISO(),
+      slot: 'lunch',
+      title: items.map((i) => i.name.split(' ')[0]).slice(0, 3).join(' + '),
+      kcal: Math.round(tot.kcal),
+      p: Math.round(tot.p * 10) / 10,
+      c: Math.round(tot.c * 10) / 10,
+      f: Math.round(tot.f * 10) / 10,
+      aiAnalyzed: true,
+      items
+    });
+    closeSheet();
+    showToast(`✅ +${Math.round(tot.kcal)} kcal abatidas da meta!`);
+    render();
+    return;
+  }
+
+  const favBtn = t.closest('[data-log-fav]');
+  if (favBtn) {
+    const fav = FAVORITE_MEALS.find((f) => f.id === favBtn.dataset.logFav);
+    if (fav) {
+      const items = fav.items.map((it) => {
+        const food = FOOD_DB.find((x) => x.id === it.foodId);
+        return calcItemMacros(food, it.grams);
+      });
+      const tot = items.reduce((a, i) => ({ kcal: a.kcal + i.kcal, p: a.p + i.p, c: a.c + i.c, f: a.f + i.f }), { kcal: 0, p: 0, c: 0, f: 0 });
+      state.meals.unshift({
+        id: `m_${Date.now()}`,
+        date: todayISO(),
+        slot: fav.slot,
+        title: fav.title,
+        kcal: Math.round(tot.kcal),
+        p: Math.round(tot.p * 10) / 10,
+        c: Math.round(tot.c * 10) / 10,
+        f: Math.round(tot.f * 10) / 10,
+        aiAnalyzed: false,
+        items
+      });
+      showToast(`⭐ ${fav.title} registrada!`);
+      render();
+    }
+    return;
+  }
+
+  const qfBtn = t.closest('[data-quick-food]');
+  if (qfBtn) {
+    const allFoods = [...(state.customFoods || []), ...FOOD_DB];
+    const food = allFoods.find((x) => x.id === qfBtn.dataset.quickFood);
+    if (food) {
+      const m = calcItemMacros(food, food.defaultG);
+      state.meals.unshift({
+        id: `m_${Date.now()}`,
+        date: todayISO(),
+        slot: 'snack',
+        title: `${food.name} (${food.defaultG}g)`,
+        kcal: m.kcal, p: m.p, c: m.c, f: m.f,
+        aiAnalyzed: false,
+        items: [m]
+      });
+      closeSheet();
+      showToast(`🍽️ ${food.name} (+${m.kcal} kcal)`);
+      render();
+    }
+    return;
+  }
+
+  const delMeal = t.closest('[data-del-meal]');
+  if (delMeal) {
+    state.meals = state.meals.filter((m) => m.id !== delMeal.dataset.delMeal);
+    render();
+    return;
+  }
+
+  if (t.closest('#btnToggleCarbCycle')) {
+    state.profile.carbCycling = !state.profile.carbCycling;
+    showToast(state.profile.carbCycling ? '⚡ Ciclagem de carboidratos ativada' : 'Ciclagem desativada');
+    render();
+    return;
+  }
+
+  if (t.closest('#btnToggleCardioSync')) {
+    state.profile.syncCardioToDiet = !state.profile.syncCardioToDiet;
+    showToast(state.profile.syncCardioToDiet ? '🔗 Cardio somando na meta calórica' : 'Cardio desvinculado da dieta');
+    render();
+    return;
+  }
+
+  const delCardio = t.closest('[data-del-cardio]');
+  if (delCardio) {
+    state.cardioLogs = state.cardioLogs.filter((c) => c.id !== delCardio.dataset.delCardio);
+    render();
+    return;
+  }
+
+  // Métrica do gráfico de evolução
+  const metricBtn = t.closest('[data-chart-metric]');
+  if (metricBtn) {
+    selectedChartMetric = metricBtn.dataset.chartMetric;
+    render();
+    return;
+  }
+
+  // Reset Demo
+  if (t.closest('#btnResetDemo')) {
+    state = resetDemoState();
+    closeSheet();
+    showToast('↺ Dados de demonstração restaurados!');
+    render();
+    return;
+  }
+
+  // Botão Instalar PWA
+  if (t.closest('#btnInstallPwa') && deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $('#btnInstallPwa').classList.add('hidden');
+  }
+});
+
+// ---------- Eventos de Change / Input / Submit ----------
+document.addEventListener('change', (e) => {
+  const t = e.target;
+
+  if (t.id === 'selSplit') {
+    state.profile.split = t.value;
+    state.profile.activeDayIndex = 0;
+    state.activeWorkout = createActiveSessionFromPlan(state, t.value, 0);
+    showToast(`Divisão alterada para ${SPLITS[t.value].name}`);
+    render();
+    return;
+  }
+
+  if (t.dataset.setType) {
+    const [exIdx, sIdx] = t.dataset.setType.split(':').map(Number);
+    state.activeWorkout.exercises[exIdx].sets[sIdx].setType = t.value;
+    render();
+    return;
+  }
+
+  if (t.id === 'selChartEx') {
+    selectedChartExercise = t.value;
+    render();
+    return;
+  }
+
+  if (t.id === 'inpMealPhoto' && t.files?.[0]) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingMealDraft.imageDataUrl = reader.result;
+      const img = $('#mealPhotoPreview');
+      if (img) {
+        img.src = reader.result;
+        img.classList.remove('hidden');
+      }
+    };
+    reader.readAsDataURL(t.files[0]);
+    return;
+  }
+
+  if (t.id === 'cardioMod' || t.id === 'cardioMin' || t.id === 'cardioKm') {
+    updateCardioPreview();
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.editDraftG !== undefined && pendingMealDraft) {
+    const idx = Number(t.dataset.editDraftG);
+    const it = pendingMealDraft.items[idx];
+    const g = Math.max(1, Number(t.value) || 1);
+    const factor = g / 100;
+    it.grams = Math.round(g);
+    it.kcal = Math.round(it.per100.kcal * factor);
+    it.p = Math.round(it.per100.p * factor * 10) / 10;
+    it.c = Math.round(it.per100.c * factor * 10) / 10;
+    it.f = Math.round(it.per100.f * factor * 10) / 10;
+    renderAIMealDraftResult();
+    return;
+  }
+  if (t.id === 'cardioMin' || t.id === 'cardioKm') {
+    updateCardioPreview();
+  }
+});
+
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+
+  if (form.id === 'formCardio') {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const modality = fd.get('modality');
+    const durationMin = Number(fd.get('durationMin')) || 30;
+    const distanceKm = Number(fd.get('distanceKm')) || 0;
+    const m = calculateCardioMetrics(modality, durationMin, distanceKm, state.profile.weightKg);
+    state.cardioLogs.unshift({
+      id: `c_${Date.now()}`,
+      date: todayISO(),
+      modality,
+      label: m.modality.label,
+      icon: m.modality.icon,
+      durationMin,
+      distanceKm,
+      paceStr: m.paceStr,
+      kcal: m.kcal,
+      steps: Math.round(distanceKm * 1300)
+    });
+    showToast(`🔥 Cardio salvo: +${m.kcal} kcal somadas!`);
+    render();
+    return;
+  }
+
+  if (form.id === 'formCustomFood') {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const newFood = {
+      id: `custom_${Date.now()}`,
+      name: String(fd.get('name')).trim(),
+      kcal: Number(fd.get('kcal')),
+      p: Number(fd.get('p')),
+      c: Number(fd.get('c')),
+      f: Number(fd.get('f')),
+      defaultG: Number(fd.get('defaultG')) || 100
+    };
+    state.customFoods = [newFood, ...(state.customFoods || [])];
+    const m = calcItemMacros(newFood, newFood.defaultG);
+    state.meals.unshift({
+      id: `m_${Date.now()}`,
+      date: todayISO(),
+      slot: 'snack',
+      title: `${newFood.name} (${newFood.defaultG}g)`,
+      kcal: m.kcal, p: m.p, c: m.c, f: m.f,
+      aiAnalyzed: false,
+      items: [m]
+    });
+    closeSheet();
+    showToast(`✅ ${newFood.name} salvo e registrado!`);
+    render();
+    return;
+  }
+
+  if (form.id === 'formProfile') {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const prevGym = state.profile.gymType;
+    state.profile = {
+      ...state.profile,
+      name: String(fd.get('name') || 'Atleta').trim(),
+      sex: fd.get('sex'),
+      age: Number(fd.get('age')) || 28,
+      heightCm: Number(fd.get('heightCm')) || 176,
+      weightKg: Number(fd.get('weightKg')) || 78,
+      targetWeightKg: Number(fd.get('targetWeightKg')) || 82,
+      goal: fd.get('goal'),
+      level: fd.get('level'),
+      daysPerWeek: Number(fd.get('daysPerWeek')) || 5,
+      maxMinutes: Number(fd.get('maxMinutes')) || 60,
+      gymType: fd.get('gymType'),
+      geminiApiKey: String(fd.get('geminiApiKey') || '').trim(),
+      onboardingDone: true
+    };
+    if (prevGym !== state.profile.gymType) {
+      state.activeWorkout = createActiveSessionFromPlan(state, state.profile.split, state.profile.activeDayIndex);
+    }
+    closeSheet();
+    showToast('✅ Perfil salvo! TMB, GET, macros e ficha atualizados!');
+    render();
+  }
+});
+
+// ---------- PWA Install Prompt & Service Worker ----------
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  $('#btnInstallPwa')?.classList.remove('hidden');
+});
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+// ---------- Boot ----------
+render();

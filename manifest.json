@@ -1,0 +1,19 @@
+{
+  "name": "IronPulse — Treino, Dieta, Cardio & Recuperação",
+  "short_name": "IronPulse",
+  "description": "App completo de musculação, progressão inteligente, mapa de fadiga muscular, nutrição com IA e cardio.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090B10",
+  "theme_color": "#090B10",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23090B10'/%3E%3Crect x='28' y='28' width='456' height='456' rx='92' fill='none' stroke='%23B8FF3B' stroke-width='16' stroke-opacity='0.35'/%3E%3Cpath d='M120 256h64l36-96 56 192 44-128 24 32h48' fill='none' stroke='%23B8FF3B' stroke-width='34' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
