@@ -1,9 +1,9 @@
 // ============================================================================
 // IRONPULSE — Persistência LocalStorage + Dados Iniciais Realistas (Demo MVP)
 // ============================================================================
-import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=5';
+import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=6';
 
-const STORAGE_KEY = 'ironpulse_mvp_state_v3';
+const STORAGE_KEY = 'ironpulse_mvp_state_v6';
 
 export function todayISO() {
   const d = new Date();
@@ -37,7 +37,7 @@ function buildSeedState() {
     daysPerWeek: 5,
     maxMinutes: 60,
     gymType: 'full',
-    split: 'ABCDE',
+    split: 'ABC',
     activeDayIndex: 0,
     priorityMuscles: ['chest', 'back', 'shoulders'],
     carbCycling: true,
@@ -266,6 +266,24 @@ export function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       const seeded = buildSeedState();
+      // Migra dados biométricos se o usuário já configurou na v3
+      try {
+        const prev = JSON.parse(localStorage.getItem('ironpulse_mvp_state_v3') || 'null');
+        if (prev && prev.profile) {
+          seeded.profile = {
+            ...seeded.profile,
+            name: prev.profile.name || seeded.profile.name,
+            age: prev.profile.age || seeded.profile.age,
+            sex: prev.profile.sex || seeded.profile.sex,
+            weightKg: prev.profile.weightKg || seeded.profile.weightKg,
+            targetWeightKg: prev.profile.targetWeightKg || seeded.profile.targetWeightKg,
+            heightCm: prev.profile.heightCm || seeded.profile.heightCm,
+            bodyFatPct: prev.profile.bodyFatPct ?? seeded.profile.bodyFatPct,
+            goal: prev.profile.goal || seeded.profile.goal,
+            activityLevel: prev.profile.activityLevel || seeded.profile.activityLevel
+          };
+        }
+      } catch {}
       saveState(seeded);
       return seeded;
     }

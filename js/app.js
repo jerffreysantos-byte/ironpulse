@@ -3,28 +3,28 @@
 // ============================================================================
 import {
   EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES, ACTIVITY_LEVELS
-} from './data.js?v=5';
+} from './data.js?v=6';
 import {
   getExerciseById, getPhaseById, calculateMetabolics, getDailyNutritionTargets,
   getSmartSwaps, getProgressionSuggestion, computeMuscleRecovery,
-  getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics
-} from './engine.js?v=5';
-import { renderExerciseAnimation } from './animations.js?v=5';
-import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js?v=5';
-import { renderBodyMapSVG } from './body-svg.js?v=5';
-import { drawRadarChart, drawProgressionChart } from './charts.js?v=5';
+  getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics, calculateBarbellPlates
+} from './engine.js?v=6';
+import { renderExerciseAnimation } from './animations.js?v=6';
+import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js?v=6';
+import { renderBodyMapSVG } from './body-svg.js?v=6';
+import { drawRadarChart, drawProgressionChart } from './charts.js?v=6';
 import {
   playTickBeep, playRestFinishedAlert, requestNotificationPermission,
   acquireWakeLock, releaseWakeLock
-} from './audio.js?v=5';
-import { analyzeMealWithAI, calcItemMacros } from './ai.js?v=5';
+} from './audio.js?v=6';
+import { analyzeMealWithAI, calcItemMacros } from './ai.js?v=6';
 import {
   loadState, saveState, todayISO, createActiveSessionFromPlan, resetDemoState
-} from './store.js?v=5';
+} from './store.js?v=6';
 
 const FALLBACK_MEDIA_3D = {
   image: './assets/3d/incline_press.jpg',
-  tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '1s', label: '3-1-1-1' },
+  tempo: { ecc: 3, pause: 1, con: 1, peak: 1, label: '3-1-1-1' },
   breathing: 'Inspire na fase excêntrica (descida) e expire na fase concêntrica (força).',
   pins: [
     { num: 1, x: 48, y: 40, color: '#EF4444', target: 'kin-1', title: 'Músculo Primário' },
@@ -39,6 +39,12 @@ function safeMedia3d(ex) {
 
 let state = loadState();
 let currentTab = 'dashboard';
+let workoutMode = 'focus';      // 'focus' (1 exercício por tela) | 'list'
+let focusExIdx = 0;
+let focusSetIdx = 0;
+let focusStageTab = 'hd';       // 'hd' | '360'
+let focusShowSteps = false;
+let focusViewer = null;
 let selectedChartExercise = 'supino_inclinado_halter';
 let selectedChartMetric = 'maxKg';
 let selectedMuscleDetail = null;
@@ -47,6 +53,146 @@ let deferredInstallPrompt = null;
 let guidePlayerState = { exerciseId: null, speed: 1, viewer: null };
 let profileDraftGoal = null;
 let activeBodyViewer = null;
+
+// Coach de Cadência ao Vivo (Metrônomo Visual + Sonoro 3-1-1-1)
+const cadenceCoach = {
+  running: false,
+  intervalId: null,
+  rep: 1,
+  phaseIdx: 0,
+  elapsedMs: 0,
+  phases: []
+};
+
+function stopCadenceCoach() {
+  clearInterval(cadenceCoach.intervalId);
+  cadenceCoach.intervalId = null;
+  cadenceCoach.running = false;
+}
+
+function updateCadenceDOM() {
+  const box = $('#cadenceBox');
+  if (!box) { stopCadenceCoach(); return; }
+  const ph = cadenceCoach.phases[cadenceCoach.phaseIdx];
+  if (!ph) return;
+  const pct = Math.min(100, Math.round((cadenceCoach.elapsedMs / Math.max(200, ph.durMs)) * 100));
+  const remS = Math.max(0.1, (ph.durMs - cadenceCoach.elapsedMs) / 1000).toFixed(1);
+  const lbl = $('#cadenceLiveLabel');
+  const repEl = $('#cadenceLiveRep');
+  const bar = $('#cadenceLiveBar');
+  if (lbl) { lbl.textContent = `${ph.icon} ${ph.name} (${remS}s)`; lbl.style.color = ph.color; }
+  if (repEl) repEl.textContent = `Rep ${cadenceCoach.rep}`;
+  if (bar) { bar.style.width = `${pct}%`; bar.style.background = ph.color; }
+}
+
+function startCadenceCoach(tempo) {
+  stopCadenceCoach();
+  const ecc = Number(String(tempo?.ecc || 3).replace(/\D/g, '')) || 3;
+  const pause = Number(String(tempo?.pause || 0).replace(/\D/g, '')) || 0;
+  const con = Number(String(tempo?.con || 1).replace(/\D/g, '')) || 1;
+  const peak = Number(String(tempo?.peak || 0).replace(/\D/g, '')) || 0;
+
+  const phases = [
+    { name: 'DESÇA CONTROLANDO', icon: '⬇️', durMs: ecc * 1000, color: '#38BDF8', freq: 440 }
+  ];
+  if (pause > 0) phases.push({ name: 'SEGURE EMBAIXO', icon: '⏸️', durMs: pause * 1000, color: '#FBBF24', freq: 520 });
+  phases.push({ name: 'EMPURRE / PUXE FORTE!', icon: '⬆️', durMs: con * 1000, color: '#B8FF3B', freq: 780 });
+  if (peak > 0) phases.push({ name: 'CONTRAIA NO PICO!', icon: '💥', durMs: peak * 1000, color: '#EF4444', freq: 660 });
+
+  cadenceCoach.running = true;
+  cadenceCoach.rep = 1;
+  cadenceCoach.phaseIdx = 0;
+  cadenceCoach.elapsedMs = 0;
+  cadenceCoach.phases = phases;
+  playTickBeep(phases[0].freq, 0.06);
+
+  cadenceCoach.intervalId = setInterval(() => {
+    if (!cadenceCoach.running) return;
+    cadenceCoach.elapsedMs += 100;
+    const cur = cadenceCoach.phases[cadenceCoach.phaseIdx];
+    if (cadenceCoach.elapsedMs >= cur.durMs) {
+      cadenceCoach.elapsedMs = 0;
+      cadenceCoach.phaseIdx++;
+      if (cadenceCoach.phaseIdx >= cadenceCoach.phases.length) {
+        cadenceCoach.phaseIdx = 0;
+        cadenceCoach.rep++;
+      }
+      const next = cadenceCoach.phases[cadenceCoach.phaseIdx];
+      playTickBeep(next.freq, 0.06);
+    }
+    updateCadenceDOM();
+  }, 100);
+}
+
+function renderPlateLoaderHTML(weightKg, equipment) {
+  const info = calculateBarbellPlates(weightKg, equipment);
+  if (info.mode === 'dumbbell') {
+    return `
+      <div class="plate-box">
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:var(--text)">🏋️ Halteres: ${info.perHand} kg cada mão</div>
+          <div style="font-size:10.5px;color:var(--text-dim)">Carga total combinada: ${info.total} kg</div>
+        </div>
+        <span class="badge badge-lime">${info.perHand} kg / lado</span>
+      </div>
+    `;
+  }
+  if (info.mode === 'barbell') {
+    const discs = info.plates.length
+      ? info.plates.map((p) => `<div class="plate-disc plate-${String(p)}">${p >= 5 ? p : ''}</div>`).join('')
+      : '<span style="font-size:10.5px;color:var(--text-muted)">Só a barra</span>';
+    return `
+      <div class="plate-box">
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:var(--text)">⚖️ Anilhas por lado: <span class="text-lime">${info.perSide} kg</span></div>
+          <div style="font-size:10.5px;color:var(--text-dim)">Barra ${info.barKg}kg ${info.plates.length ? '+ [' + info.plates.join(' + ') + '] kg/lado' : ''}</div>
+        </div>
+        <div class="plate-visual" aria-label="Anilhas por lado">
+          <div class="plate-bar-stub"></div>
+          <div class="plate-collar"></div>
+          ${discs}
+        </div>
+      </div>
+    `;
+  }
+  if (info.mode === 'stack') {
+    return `
+      <div class="plate-box">
+        <div>
+          <div style="font-size:11.5px;font-weight:800;color:var(--text)">⚙️ Máquina / Polia: ${info.total} kg</div>
+          <div style="font-size:10.5px;color:var(--text-dim)">Ajuste o pino ou anilhas totais da máquina</div>
+        </div>
+        <span class="badge badge-cyan">${info.total} kg</span>
+      </div>
+    `;
+  }
+  return '';
+}
+
+function getWorkoutGroups(aw) {
+  const split = SPLITS[aw.splitKey];
+  const day = split?.days?.[aw.dayIndex];
+  if (day && day.groups) return day.groups;
+  const counts = {};
+  aw.exercises.forEach((item) => {
+    const ex = getExerciseById(item.exerciseId);
+    const lbl = (MUSCLES[ex.muscle]?.label || ex.muscle).split('/')[0].trim();
+    counts[lbl] = (counts[lbl] || 0) + 1;
+  });
+  const palette = ['#EF4444', '#F59E0B', '#A78BFA', '#38BDF8', '#22C55E'];
+  return Object.entries(counts).map(([label, count], i) => ({
+    label, count, color: palette[i % palette.length]
+  }));
+}
+
+function syncFocusSetToNextPending() {
+  const aw = state.activeWorkout;
+  if (!aw?.exercises?.length) return;
+  if (focusExIdx >= aw.exercises.length) focusExIdx = 0;
+  const item = aw.exercises[focusExIdx];
+  const nextUndone = item.sets.findIndex((s) => !s.done);
+  focusSetIdx = nextUndone >= 0 ? nextUndone : Math.max(0, item.sets.length - 1);
+}
 
 // Cronômetro baseado em timestamp real (preciso mesmo se a tela bloquear)
 const restTimer = {
@@ -176,21 +322,42 @@ function renderDashboard() {
     (sum, ex) => sum + ex.sets.filter((s) => s.setType !== 'warmup' && s.done).length, 0
   );
   const targetMuscles = [...new Set(aw.exercises.map((e) => MUSCLES[getExerciseById(e.exerciseId).muscle]?.label))];
+  const workoutGroups = getWorkoutGroups(aw);
   const recoveryMap = computeMuscleRecovery(state.workoutHistory);
+  const recValues = Object.values(recoveryMap).map((r) => r.recoveryPct);
+  const avgReadiness = Math.round(recValues.reduce((a, b) => a + b, 0) / Math.max(1, recValues.length));
+  const readinessColor = avgReadiness >= 80 ? '#22C55E' : avgReadiness >= 55 ? '#F59E0B' : '#EF4444';
+  const rCirc = 2 * Math.PI * 24;
+  const rOff = rCirc * (1 - avgReadiness / 100);
   const waterPct = Math.min(100, Math.round((waterMl / Math.max(1, targets.waterMl)) * 100));
 
   const pct = (v, t) => Math.min(100, Math.round((v / Math.max(1, t)) * 100));
   const phase = targets.phase;
 
   return `
-    <!-- Card Profissional: Atleta, Fase Atual (Massa Magra / Em Off / Emagrecer) & Biometria -->
+    <!-- Card Profissional Estilo Whoop: Prontidão, Fase Atual & Biometria -->
     <section class="card" style="padding:14px">
       <div class="row-between">
-        <div>
-          <div style="font-size:15px;font-weight:800;letter-spacing:-0.01em">Olá, ${esc(state.profile.name)} 👋</div>
-          <div class="card-subtitle" style="margin-top:1px">${phase.icon} Fase: <strong style="color:${phase.color}">${esc(phase.label)}</strong> (${esc(phase.tag)})</div>
+        <div class="readiness-row">
+          <div class="readiness-ring" title="Prontidão muscular média">
+            <svg width="58" height="58" viewBox="0 0 58 58">
+              <circle cx="29" cy="29" r="24" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="5"/>
+              <circle cx="29" cy="29" r="24" fill="none" stroke="${readinessColor}" stroke-width="5"
+                stroke-linecap="round" stroke-dasharray="${rCirc}" stroke-dashoffset="${rOff}"
+                transform="rotate(-90 29 29)"/>
+            </svg>
+            <div class="readiness-ring-val" style="color:${readinessColor}">
+              ${avgReadiness}%
+              <small>Pronto</small>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:15px;font-weight:800;letter-spacing:-0.01em">Olá, ${esc(state.profile.name)} 👋</div>
+            <div class="card-subtitle" style="margin-top:1px">${phase.icon} <strong style="color:${phase.color}">${esc(phase.label)}</strong></div>
+            <div class="card-subtitle" style="font-size:11px">${esc(phase.tag)}</div>
+          </div>
         </div>
-        <button class="btn btn-secondary btn-xs" id="btnOpenProfileCard">⚙️ Meus Dados</button>
+        <button class="btn btn-secondary btn-xs" id="btnOpenProfileCard">⚙️ Dados</button>
       </div>
 
       <!-- Troca Rápida de Fase (1 Toque) -->
@@ -235,24 +402,29 @@ function renderDashboard() {
       </div>
     </section>
 
-    <!-- Card Hero: Treino do Dia + Prévia 3D Anatômica -->
+    <!-- Card Hero: Treino do Dia (4+2+2) + 8 Imagens 3D Exclusivas -->
     <section class="card card-hero">
       <div class="card-header">
-        <span class="badge badge-lime">TREINO DE HOJE • ${esc(aw.splitKey)}</span>
+        <span class="badge badge-lime">TREINO ${esc(aw.code)} • ${esc(aw.splitKey)} PRO</span>
         <button class="btn btn-secondary btn-xs" data-open-library-3d="all">🧬 Atlas 3D</button>
       </div>
-      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:4px">${esc(aw.title)}</div>
-      <div class="card-subtitle" style="margin-bottom:10px">${aw.exercises.length} exercícios • ~${state.profile.maxMinutes} min • Toque na imagem 3D para cinesiologia</div>
+      <div style="font-size:17px;font-weight:900;letter-spacing:-0.02em;margin-bottom:8px">${esc(aw.title)}</div>
 
-      <!-- Carrossel Visual 3D dos Exercícios de Hoje -->
+      <div class="group-summary-pills">
+        ${workoutGroups.map((g) => `
+          <span class="group-pill"><i class="dot" style="background:${g.color};margin-right:2px"></i>${g.count} ${esc(g.label)}</span>
+        `).join('')}
+      </div>
+
+      <!-- Carrossel Visual 3D (Todas as imagens exclusivas — toque para treinar direto no exercício) -->
       <div class="dash-3d-strip">
-        ${aw.exercises.map((item) => {
+        ${aw.exercises.map((item, idx) => {
           const ex = getExerciseById(item.exerciseId);
           const m3d = safeMedia3d(ex);
           return `
-            <button class="dash-3d-tile" data-ex-guide="${ex.id}" title="Abrir Atlas 3D de ${esc(ex.name)}">
+            <button class="dash-3d-tile" data-jump-ex="${idx}" title="Ir para ${esc(ex.name)} no Modo Foco">
               <img src="${m3d.image}" alt="${esc(ex.name)}" loading="lazy" />
-              <span class="dash-3d-tile-tag">🔴 ${esc(MUSCLES[ex.muscle]?.label.split('/')[0].trim() || '3D')}</span>
+              <span class="dash-3d-tile-tag">${idx + 1}/${aw.exercises.length} • ${esc(MUSCLES[ex.muscle]?.label.split('/')[0].trim() || '3D')}</span>
               <span class="dash-3d-tile-name">${esc(ex.name)}</span>
             </button>
           `;
@@ -269,7 +441,7 @@ function renderDashboard() {
         </div>
       ` : ''}
       <button class="btn btn-primary btn-full" data-goto="workout">
-        ${doneWorkingSets > 0 ? '▶ CONTINUAR TREINO' : '▶ INICIAR TREINO'}
+        ${doneWorkingSets > 0 ? '▶ CONTINUAR EM MODO FOCO' : '▶ INICIAR TREINO (MODO FOCO)'}
       </button>
     </section>
 
@@ -381,7 +553,12 @@ function renderDashboard() {
 // ============================================================================
 function renderWorkout() {
   const aw = state.activeWorkout;
-  const split = SPLITS[aw.splitKey] || SPLITS.ABCDE;
+  const split = SPLITS[aw.splitKey] || SPLITS.ABC;
+  const groups = getWorkoutGroups(aw);
+
+  if (focusExIdx >= aw.exercises.length) focusExIdx = 0;
+  const curItem = aw.exercises[focusExIdx];
+  if (focusSetIdx >= curItem.sets.length) focusSetIdx = Math.max(0, curItem.sets.length - 1);
 
   const totalVolume = aw.exercises.reduce((acc, ex) => (
     acc + ex.sets.reduce((sAcc, s) => sAcc + (s.done && s.setType !== 'warmup' ? s.weightKg * s.reps : 0), 0)
@@ -389,166 +566,306 @@ function renderWorkout() {
   const doneCount = aw.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.done && s.setType !== 'warmup').length, 0);
   const totalCount = aw.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.setType !== 'warmup').length, 0);
 
-  return `
-    <!-- Seletor de Ficha (ABC, ABCD, ABCDE, Upper/Lower, Full Body) + Biblioteca 3D -->
-    <div class="card" style="padding:12px 14px">
+  const topShell = `
+    <!-- Painel Superior Inteligente: Divisão, Dias e Alternância Modo Foco / Lista -->
+    <div class="card" style="padding:12px 13px">
       <div class="row-between" style="margin-bottom:8px">
-        <span class="card-title">📋 Divisão Automática</span>
-        <div class="row-gap">
-          <button class="btn btn-secondary btn-xs" data-open-library-3d="all">🧬 Atlas 3D</button>
-          <select class="select" id="selSplit" style="width:auto;min-height:32px;padding:3px 8px;font-size:11.5px">
-            ${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${k === aw.splitKey ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
-          </select>
-        </div>
+        <select class="select" id="selSplit" style="min-height:34px;padding:4px 10px;font-size:12px;font-weight:700;flex:1">
+          ${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${k === aw.splitKey ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+        </select>
+        <button class="btn btn-secondary btn-xs" data-open-library-3d="all">🧬 Atlas</button>
       </div>
-      <div class="split-chips">
+
+      <div class="split-chips" style="margin-bottom:8px">
         ${split.days.map((d, idx) => `
           <button class="chip ${idx === aw.dayIndex ? 'active' : ''}" data-select-day="${idx}">
             ${esc(d.code)} • ${esc(d.title.split('—')[1]?.trim() || d.title)}
           </button>
         `).join('')}
       </div>
-    </div>
 
-    <!-- Barra de Status do Treino Atual -->
-    <div class="stats-3">
-      <div class="mini-stat">
-        <div class="val text-lime">${doneCount}/${totalCount}</div>
-        <div class="lbl">Séries trab.</div>
+      <div class="row-between" style="gap:8px">
+        <div class="group-summary-pills" style="margin:0">
+          ${groups.map((g) => `<span class="group-pill" style="padding:3px 8px;font-size:10.5px"><i class="dot" style="background:${g.color};margin-right:2px"></i>${g.count} ${esc(g.label)}</span>`).join('')}
+        </div>
+        <div class="seg-control" style="grid-template-columns:1fr 1fr;width:136px;padding:3px;flex-shrink:0">
+          <button class="seg-btn ${workoutMode === 'focus' ? 'active' : ''}" style="min-height:28px;font-size:10.5px" data-workout-mode="focus">🎯 Foco</button>
+          <button class="seg-btn ${workoutMode === 'list' ? 'active' : ''}" style="min-height:28px;font-size:10.5px" data-workout-mode="list">📋 Lista</button>
+        </div>
       </div>
-      <div class="mini-stat">
-        <div class="val">${Math.round(totalVolume).toLocaleString('pt-BR')}</div>
-        <div class="lbl">Volume (kg)</div>
+
+      <!-- Barra de Progresso do Dia -->
+      <div class="row-between text-dim" style="font-size:11px;margin-top:8px">
+        <span>Séries: <strong class="text-lime">${doneCount}/${totalCount}</strong></span>
+        <span>Volume: <strong>${Math.round(totalVolume).toLocaleString('pt-BR')} kg</strong></span>
+        <span>Exerc.: <strong style="color:var(--cyan)">${focusExIdx + 1}/${aw.exercises.length}</strong></span>
       </div>
-      <div class="mini-stat">
-        <div class="val" style="color:var(--cyan)">${aw.exercises.length}</div>
-        <div class="lbl">Exercícios</div>
+      <div class="bar-track" style="margin-top:5px;height:6px">
+        <div class="bar-fill" style="width:${Math.round((doneCount / Math.max(1, totalCount)) * 100)}%;background:var(--accent)"></div>
       </div>
     </div>
+  `;
 
-    <!-- Lista de Exercícios (Modo Uma Mão + Visual 3D Anatômico HD + Explicação Completa) -->
+  // ---------- MODO FOCO IMERSIVO (1 Exercício por Tela — Limpo, Inovador, 1 Mão) ----------
+  if (workoutMode === 'focus') {
+    const item = curItem;
+    const ex = getExerciseById(item.exerciseId);
+    const k = ex.kinesiology;
+    const m3d = safeMedia3d(ex);
+    const prog = getProgressionSuggestion(ex.id, state.workoutHistory);
+    const s = item.sets[focusSetIdx] || item.sets[0];
+    const allWorkDone = item.sets.filter((x) => x.setType !== 'warmup').every((x) => x.done);
+    const hasNextEx = focusExIdx < aw.exercises.length - 1;
+    const nextExName = hasNextEx ? getExerciseById(aw.exercises[focusExIdx + 1].exerciseId).name : '';
+
+    let workCounter = 0;
+    const setLabels = item.sets.map((st) => {
+      if (st.setType === 'warmup') return 'Aquec.';
+      workCounter++;
+      return `Série ${workCounter}`;
+    });
+
+    const effortOptions = [
+      { rpe: 7, label: '😌 Fácil' },
+      { rpe: 8, label: '💪 Ideal' },
+      { rpe: 9, label: '🔥 Pesado' },
+      { rpe: 10, label: '💀 Falha' }
+    ];
+
+    return `
+      ${topShell}
+
+      <!-- Stepper Rápido dos 8 Exercícios do Dia (1 Toque para Pular) -->
+      <div class="focus-stepper">
+        ${aw.exercises.map((it, idx) => {
+          const eMeta = getExerciseById(it.exerciseId);
+          const doneEx = it.sets.filter((x) => x.setType !== 'warmup').every((x) => x.done);
+          const shortM = (MUSCLES[eMeta.muscle]?.label || '').split('/')[0].trim().slice(0, 5);
+          return `
+            <button class="focus-dot ${idx === focusExIdx ? 'active' : ''} ${doneEx ? 'completed' : ''}" data-focus-ex="${idx}" title="${esc(eMeta.name)}">
+              <strong>${doneEx ? '✓' : idx + 1}</strong>
+              <span>${esc(shortM)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      <!-- Palco 3D Cinematográfico do Exercício Atual -->
+      <article class="focus-card">
+        <!-- Seletor 3-em-1: 3D Anatômico Exclusivo | 360° Vivo | Atlas 7 Blocos -->
+        <div class="focus-stage-tabs">
+          <button class="focus-tab-btn ${focusStageTab === 'hd' ? 'active' : ''}" data-focus-stage="hd">🖼️ 3D Anatômico</button>
+          <button class="focus-tab-btn ${focusStageTab === '360' ? 'active' : ''}" data-focus-stage="360">🔄 360° Vivo</button>
+          <button class="focus-tab-btn" data-ex-guide="${ex.id}">🧬 Atlas 7 Blocos</button>
+        </div>
+
+        ${focusStageTab === 'hd' ? `
+          <div class="ex-3d-hero" style="cursor:default">
+            <img class="ex-3d-img" src="${m3d.image}" alt="${esc(ex.name)} em 3D anatômico" />
+            <div class="ex-3d-vignette"></div>
+            ${m3d.pins.map((p, pIdx) => `
+              <button
+                type="button"
+                class="anat-pin ${pIdx === 0 ? 'active' : ''}"
+                style="left:${p.x}%;top:${p.y}%;background:${p.color}"
+                data-focus-pin="${p.num} • ${esc(p.title)}"
+                title="${esc(p.title)}"
+              >${p.num}</button>
+            `).join('')}
+            <div class="ex-3d-top">
+              <span class="ex-3d-focus-pill">🔴 ${esc(ex.subLabel)}</span>
+              <span class="ex-3d-cta-pill" id="focusPinLabel">1 • ${esc(m3d.pins[0]?.title || ex.subLabel)}</span>
+            </div>
+            <div class="ex-3d-bottom">
+              <div class="ex-3d-title">${focusExIdx + 1}. ${esc(ex.name)}</div>
+              <div class="ex-3d-subrow">
+                <span>🏋️ ${esc(ex.equipment)}</span>
+                <span>• 🎯 ${ex.repRange[0]}–${ex.repRange[1]} reps</span>
+                <span>• ⏱️ ${item.restSec}s desc.</span>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="stage-3d-shell crimson-border">
+            <span class="stage-3d-badge">🔄 360° em Movimento • Arraste</span>
+            <div class="stage-3d-canvas" id="focus3DStage" style="height:230px"></div>
+            <div class="stage-3d-controls">
+              <div class="stage-3d-btn-group">
+                <button class="btn btn-secondary btn-xs" data-cam3d="focus:front">Frente</button>
+                <button class="btn btn-secondary btn-xs" data-cam3d="focus:side">Perfil</button>
+                <button class="btn btn-secondary btn-xs" data-cam3d="focus:back">Costas</button>
+                <button class="btn btn-secondary btn-xs" data-cam3d="focus:spin">360°</button>
+              </div>
+              <button class="btn btn-primary btn-xs" data-ex-guide="${ex.id}">7 Blocos →</button>
+            </div>
+          </div>
+        `}
+
+        <!-- ⚡ INOVADOR 1: Coach de Cadência ao Vivo (Metrônomo 3-1-1-1) -->
+        <div class="cadence-box ${cadenceCoach.running ? 'running' : ''}" id="cadenceBox">
+          <div class="row-between">
+            <div>
+              <div style="font-size:12px;font-weight:800;color:var(--text)">🎵 Coach de Cadência (${esc(m3d.tempo.label)})</div>
+              <div style="font-size:10.5px;color:var(--text-dim)">${cadenceCoach.running ? 'Siga o ritmo sonoro e visual da repetição' : 'Guia em tempo real: descida, pausa e explosão'}</div>
+            </div>
+            <button class="btn ${cadenceCoach.running ? 'btn-danger' : 'btn-cyan'} btn-xs" data-toggle-cadence="${ex.id}">
+              ${cadenceCoach.running ? '⏹ Parar' : '▶ Guiar'}
+            </button>
+          </div>
+          ${cadenceCoach.running ? `
+            <div class="cadence-live-phase">
+              <span id="cadenceLiveLabel" style="color:var(--cyan)">⬇️ DESÇA CONTROLANDO</span>
+              <span class="badge badge-lime" id="cadenceLiveRep">Rep ${cadenceCoach.rep}</span>
+            </div>
+            <div class="cadence-bar-track">
+              <div class="cadence-bar-fill" id="cadenceLiveBar" style="width:20%;background:var(--cyan)"></div>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- ⚡ INOVADOR 2: Montador Visual de Anilhas / Carga por Lado -->
+        ${renderPlateLoaderHTML(s.weightKg, ex.equipment)}
+
+        <!-- Sugestão de Progressão IA (se disponível) -->
+        ${prog.shouldIncrease ? `
+          <div class="prog-banner">
+            <span>⚡ ${esc(prog.message)}</span>
+            <button class="btn btn-primary btn-xs" data-apply-prog="${focusExIdx}" data-prog-kg="${prog.suggestedKg}">Aplicar</button>
+          </div>
+        ` : ''}
+
+        <!-- Seletor Limpo de Séries (1 Linha, Zero Poluição) -->
+        <div class="set-pill-strip">
+          ${item.sets.map((st, sIdx) => `
+            <button class="set-pill ${sIdx === focusSetIdx ? 'active' : ''} ${st.done ? 'done' : ''} ${st.setType === 'warmup' ? 'warmup' : ''}" data-focus-set="${sIdx}">
+              <strong>${st.done ? '✓ ' : ''}${setLabels[sIdx]}</strong>
+              <span>${st.weightKg}kg × ${st.reps}</span>
+            </button>
+          `).join('')}
+          <button class="set-pill" style="min-width:44px;flex:0 0 44px" data-add-set="${focusExIdx}:working" title="Adicionar série">
+            <strong>+</strong><span>Série</span>
+          </button>
+        </div>
+
+        <!-- Painel Único da Série Selecionada (Ergonomia 1 Mão) -->
+        <div class="set-card ${s.done ? 'done' : ''} ${s.setType === 'warmup' ? 'warmup' : ''}" style="margin:0">
+          <div class="set-top">
+            <span class="set-num" style="color:var(--text)">${setLabels[focusSetIdx].toUpperCase()}</span>
+            <div class="row-gap">
+              <select class="select" data-set-type="${focusExIdx}:${focusSetIdx}" style="min-height:28px;padding:2px 8px;font-size:11px;width:auto">
+                ${SET_TYPES.map((t) => `<option value="${t.id}" ${t.id === s.setType ? 'selected' : ''}>${t.label}</option>`).join('')}
+              </select>
+              ${item.sets.length > 1 ? `<button class="btn btn-ghost btn-xs" style="min-height:28px;padding:0 8px" data-del-set="${focusExIdx}:${focusSetIdx}" title="Remover série">✕</button>` : ''}
+            </div>
+          </div>
+
+          <div class="stepper-grid">
+            <div class="stepper">
+              <button class="step-btn" data-step="${focusExIdx}:${focusSetIdx}:weightKg:-2.5">−</button>
+              <div class="step-val">
+                <strong>${s.weightKg}</strong>
+                <span>kg ${ex.equipment === 'Halteres' ? '/mão' : ''}</span>
+              </div>
+              <button class="step-btn" data-step="${focusExIdx}:${focusSetIdx}:weightKg:2.5">+</button>
+            </div>
+            <div class="stepper">
+              <button class="step-btn" data-step="${focusExIdx}:${focusSetIdx}:reps:-1">−</button>
+              <div class="step-val">
+                <strong>${s.reps}</strong>
+                <span>reps (${ex.repRange[0]}-${ex.repRange[1]})</span>
+              </div>
+              <button class="step-btn" data-step="${focusExIdx}:${focusSetIdx}:reps:1">+</button>
+            </div>
+          </div>
+
+          <!-- Esforço Intuitivo (Fácil / Ideal / Pesado / Falha) -->
+          <div class="effort-grid">
+            ${effortOptions.map((opt) => `
+              <button class="effort-pill ${Number(s.rpe) === opt.rpe ? 'active' : ''}" data-set-rpe="${focusExIdx}:${focusSetIdx}:${opt.rpe}">${opt.label}</button>
+            `).join('')}
+          </div>
+
+          <!-- Botão Principal 1-Toque -->
+          <button class="set-complete-btn" data-toggle-set="${focusExIdx}:${focusSetIdx}">
+            ${s.done ? '✓ SÉRIE CONCLUÍDA (TOCAR P/ DESMARCAR)' : `✓ CONCLUIR ${setLabels[focusSetIdx].toUpperCase()}  •  ⏱️ ${s.setType === 'warmup' ? 45 : item.restSec}s`}
+          </button>
+        </div>
+
+        ${allWorkDone && hasNextEx ? `
+          <button class="btn btn-primary btn-full" data-focus-ex="${focusExIdx + 1}">
+            ➡ PRÓXIMO EXERCÍCIO: ${esc(nextExName)}
+          </button>
+        ` : ''}
+
+        <!-- Dica de Ouro + Ações Rápidas (Limpo e Expansível) -->
+        <div class="ex-inline-gold">
+          <strong>⭐ Dica de Ouro:</strong> ${esc(k.dicaOuro)}
+        </div>
+
+        ${focusShowSteps ? `
+          <div class="quick-steps-box">
+            <div style="font-size:11.5px;font-weight:800;color:#4ADE80;margin-bottom:5px">✅ Execução Passo a Passo</div>
+            <ol class="ex-inline-steps">${ex.steps.map((st) => `<li>${esc(st)}</li>`).join('')}</ol>
+            <div class="ex-inline-mistake mt-8"><strong>✕ Evite:</strong> ${esc(ex.mistakes.join(' • '))}</div>
+          </div>
+        ` : ''}
+
+        <div class="ex-inline-actions">
+          <button class="btn btn-secondary btn-sm" data-toggle-steps>${focusShowSteps ? '▲ Ocultar Passos' : '📖 Passo a Passo & Erros'}</button>
+          <button class="btn btn-ghost btn-sm" style="border-color:rgba(184,255,59,0.4);color:var(--accent)" data-ex-swap="${focusExIdx}">🔄 Aparelho Ocupado</button>
+        </div>
+
+        <!-- Navegação Anterior / Próximo -->
+        <div class="focus-nav-footer">
+          <button class="btn btn-ghost btn-sm" ${focusExIdx === 0 ? 'disabled style="opacity:0.4"' : `data-focus-ex="${focusExIdx - 1}"`}>← Anterior</button>
+          <button class="btn btn-secondary btn-sm" ${!hasNextEx ? 'disabled style="opacity:0.4"' : `data-focus-ex="${focusExIdx + 1}"`}>Próximo (${focusExIdx + 2}/${aw.exercises.length}) →</button>
+        </div>
+      </article>
+
+      <!-- Finalizar Sessão -->
+      <button class="btn btn-primary btn-full" id="btnFinishWorkout" style="min-height:52px;font-size:15px">
+        🏆 FINALIZAR E SALVAR TREINO (${doneCount}/${totalCount} séries)
+      </button>
+    `;
+  }
+
+  // ---------- MODO LISTA COMPLETA (Opcional — Todos os 8 Exercícios com Imagens 3D Exclusivas) ----------
+  return `
+    ${topShell}
     ${aw.exercises.map((item, exIdx) => {
       const ex = getExerciseById(item.exerciseId);
       const k = ex.kinesiology;
       const m3d = safeMedia3d(ex);
-      const prog = getProgressionSuggestion(ex.id, state.workoutHistory);
-      let workIdx = 0;
+      const doneEx = item.sets.filter((s) => s.setType !== 'warmup' && s.done).length;
+      const totEx = item.sets.filter((s) => s.setType !== 'warmup').length;
 
       return `
-        <article class="exercise-card ${item.sets.some((s) => !s.done) ? 'active-ex' : ''}">
-          <!-- Hero 3D Anatômico Full-Width (Estilo Atlas Cinesiológico) -->
-          <div class="ex-3d-hero" data-ex-guide="${ex.id}" role="button" tabindex="0" aria-label="Abrir Atlas 3D de ${esc(ex.name)}">
+        <article class="exercise-card ${doneEx < totEx ? 'active-ex' : ''}">
+          <div class="ex-3d-hero" data-jump-ex="${exIdx}" role="button" tabindex="0">
             <img class="ex-3d-img" src="${m3d.image}" alt="${esc(ex.name)} em 3D anatômico" loading="lazy" />
             <div class="ex-3d-vignette"></div>
-
-            <!-- Pontos Anatômicos 1-2-3 sobre os Músculos Ativados -->
-            ${m3d.pins.map((p) => `
-              <span class="anat-pin mini" style="left:${p.x}%;top:${p.y}%;background:${p.color}">${p.num}</span>
-            `).join('')}
-
             <div class="ex-3d-top">
               <span class="ex-3d-focus-pill">🔴 ${esc(ex.subLabel)}</span>
-              <span class="ex-3d-cta-pill">🧬 Atlas 3D + 360° ↗</span>
+              <span class="ex-3d-cta-pill">${doneEx}/${totEx} séries • Abrir Foco ↗</span>
             </div>
-
             <div class="ex-3d-bottom">
               <div class="ex-3d-title">${exIdx + 1}. ${esc(ex.name)}</div>
               <div class="ex-3d-subrow">
                 <span>🏋️ ${esc(ex.equipment)}</span>
-                <span>• ⏱️ Cadência ${esc(m3d.tempo.label.split(' ')[0])}</span>
-                ${item.isPriority ? '<span class="badge badge-lime" style="padding:2px 7px;font-size:9.5px">★ Prioritário</span>' : ''}
+                <span>• 🎯 ${ex.repRange[0]}–${ex.repRange[1]} reps</span>
               </div>
             </div>
           </div>
-
-          <!-- Guia Rápido de Execução & Biomecânica direto no Card -->
-          <div class="ex-inline-guide">
-            <div class="ex-inline-gold">
-              <strong>⭐ Dica de Ouro:</strong> ${esc(k.dicaOuro)}
-            </div>
-            <ol class="ex-inline-steps">
-              ${ex.steps.map((st) => `<li>${esc(st)}</li>`).join('')}
-            </ol>
-            <div class="ex-inline-mistake">
-              <strong>✕ Evite:</strong> ${esc(ex.mistakes[0])}
-            </div>
-            <div class="ex-inline-actions">
-              <button class="btn btn-secondary btn-sm" data-ex-guide="${ex.id}">🧬 Cinesiologia 3D (7 Blocos)</button>
-              <button class="btn btn-ghost btn-sm" style="border-color:rgba(184,255,59,0.4);color:var(--accent)" data-ex-swap="${exIdx}">🔄 Aparelho Ocupado</button>
-            </div>
-          </div>
-
-          <!-- Banner Motor de Progressão IA -->
-          <div class="prog-banner">
-            <span>${prog.shouldIncrease ? '⚡' : '📈'} ${esc(prog.message)}</span>
-            ${prog.shouldIncrease ? `<button class="btn btn-primary btn-xs" data-apply-prog="${exIdx}" data-prog-kg="${prog.suggestedKg}">Aplicar</button>` : ''}
-          </div>
-
-          <!-- Séries -->
-          ${item.sets.map((s, sIdx) => {
-            const stMeta = SET_TYPES.find((t) => t.id === s.setType) || SET_TYPES[0];
-            if (s.setType !== 'warmup') workIdx++;
-            const labelNum = s.setType === 'warmup' ? 'AQUECIMENTO' : `SÉRIE ${workIdx}`;
-            return `
-              <div class="set-card ${s.done ? 'done' : ''} ${s.setType === 'warmup' ? 'warmup' : ''}">
-                <div class="set-top">
-                  <span class="set-num">${labelNum}</span>
-                  <div class="row-gap">
-                    <select class="select" data-set-type="${exIdx}:${sIdx}" style="min-height:28px;padding:2px 8px;font-size:11px;width:auto">
-                      ${SET_TYPES.map((t) => `<option value="${t.id}" ${t.id === s.setType ? 'selected' : ''}>${t.label}</option>`).join('')}
-                    </select>
-                    <button class="btn btn-ghost btn-xs" style="min-height:28px;padding:0 8px" data-del-set="${exIdx}:${sIdx}" title="Remover série">✕</button>
-                  </div>
-                </div>
-
-                <!-- Steppers Grandes (Sem Digitar Texto) -->
-                <div class="stepper-grid">
-                  <div class="stepper">
-                    <button class="step-btn" data-step="${exIdx}:${sIdx}:weightKg:-2.5">−</button>
-                    <div class="step-val">
-                      <strong>${s.weightKg}</strong>
-                      <span>kg</span>
-                    </div>
-                    <button class="step-btn" data-step="${exIdx}:${sIdx}:weightKg:2.5">+</button>
-                  </div>
-                  <div class="stepper">
-                    <button class="step-btn" data-step="${exIdx}:${sIdx}:reps:-1">−</button>
-                    <div class="step-val">
-                      <strong>${s.reps}</strong>
-                      <span>reps (${ex.repRange[0]}-${ex.repRange[1]})</span>
-                    </div>
-                    <button class="step-btn" data-step="${exIdx}:${sIdx}:reps:1">+</button>
-                  </div>
-                </div>
-
-                <!-- RPE (Esforço Percebido / RIR) -->
-                <div class="rpe-row">
-                  <span style="font-size:11.5px;color:var(--text-dim);font-weight:700">RPE (RIR ${Math.max(0, 10 - s.rpe)})</span>
-                  <div class="rpe-pills">
-                    ${[6, 7, 8, 9, 10].map((v) => `
-                      <button class="rpe-pill ${Number(s.rpe) === v ? 'active' : ''}" data-set-rpe="${exIdx}:${sIdx}:${v}">${v}</button>
-                    `).join('')}
-                  </div>
-                </div>
-
-                <!-- Botão Gigante 1-Toque (Dispara Cronômetro Automático) -->
-                <button class="set-complete-btn" data-toggle-set="${exIdx}:${sIdx}">
-                  ${s.done ? '✓ SÉRIE CONCLUÍDA' : `✓ CONCLUIR SÉRIE  •  ⏱️ ${item.restSec}s`}
-                </button>
-              </div>
-            `;
-          }).join('')}
-
-          <div class="row-between">
-            <button class="btn btn-secondary btn-sm" data-add-set="${exIdx}:working">+ Série Trabalho</button>
-            <button class="btn btn-ghost btn-sm" data-add-set="${exIdx}:dropset">+ Drop / Aquec.</button>
+          <div class="ex-inline-gold"><strong>⭐ Dica:</strong> ${esc(k.dicaOuro)}</div>
+          <div class="ex-inline-actions">
+            <button class="btn btn-primary btn-sm" data-jump-ex="${exIdx}">🎯 Treinar Este Exercício</button>
+            <button class="btn btn-secondary btn-sm" data-ex-guide="${ex.id}">🧬 Atlas 3D</button>
           </div>
         </article>
       `;
     }).join('')}
 
-    <!-- Finalizar Sessão -->
-    <button class="btn btn-primary btn-full" id="btnFinishWorkout" style="min-height:54px;font-size:15px">
+    <button class="btn btn-primary btn-full" id="btnFinishWorkout" style="min-height:52px;font-size:15px">
       🏆 FINALIZAR E SALVAR TREINO
     </button>
   `;
@@ -948,10 +1265,10 @@ function openExerciseGuideSheet(exerciseId, speed = 1, activeTab = 'hd') {
 
     <!-- Cadência (Tempo) & Respiração Correta -->
     <div class="tempo-bar">
-      <div class="tempo-cell"><strong>${esc(m3d.tempo.ecc)}</strong><span>⬇️ Excêntrica</span></div>
-      <div class="tempo-cell"><strong>${esc(m3d.tempo.pause)}</strong><span>⏸️ Pausa</span></div>
-      <div class="tempo-cell"><strong>${esc(m3d.tempo.con)}</strong><span>⬆️ Concêntrica</span></div>
-      <div class="tempo-cell"><strong>${esc(m3d.tempo.peak)}</strong><span>💥 Pico</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.ecc)}s</strong><span>⬇️ Excêntrica</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.pause)}s</strong><span>⏸️ Pausa</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.con)}s</strong><span>⬆️ Concêntrica</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.peak)}s</strong><span>💥 Pico</span></div>
     </div>
     <div class="breath-box">
       <strong>🫁 Respiração:</strong> ${esc(m3d.breathing)}
@@ -1335,7 +1652,9 @@ function render() {
   saveState(state);
   disposeViewer3D('dash3DStage');
   disposeViewer3D('analytics3DStage');
+  disposeViewer3D('focus3DStage');
   activeBodyViewer = null;
+  focusViewer = null;
 
   // Atualizar estado da barra inferior
   $$('.nav-item').forEach((btn) => {
@@ -1344,6 +1663,7 @@ function render() {
 
   const view = $('#mainView');
   if (currentTab === 'dashboard') {
+    stopCadenceCoach();
     view.innerHTML = renderDashboard();
     const rec = computeMuscleRecovery(state.workoutHistory);
     mountViewer3D('dash3DStage', {
@@ -1359,12 +1679,28 @@ function render() {
     }).then((v) => { activeBodyViewer = v; });
   } else if (currentTab === 'workout') {
     view.innerHTML = renderWorkout();
+    if (workoutMode === 'focus' && focusStageTab === '360') {
+      const item = state.activeWorkout.exercises[focusExIdx];
+      if (item) {
+        mountViewer3D('focus3DStage', {
+          mode: 'exercise',
+          exercise: getExerciseById(item.exerciseId),
+          height: 230,
+          speed: 1,
+          autoRotate: false
+        }).then((v) => { focusViewer = v; });
+      }
+    }
+    if (cadenceCoach.running) updateCadenceDOM();
   } else if (currentTab === 'nutrition') {
+    stopCadenceCoach();
     view.innerHTML = renderNutrition();
   } else if (currentTab === 'cardio') {
+    stopCadenceCoach();
     view.innerHTML = renderCardio();
     updateCardioPreview();
   } else if (currentTab === 'analytics') {
+    stopCadenceCoach();
     view.innerHTML = renderAnalytics();
     const rec = computeMuscleRecovery(state.workoutHistory);
     mountViewer3D('analytics3DStage', {
@@ -1437,6 +1773,89 @@ document.addEventListener('click', async (e) => {
     const [target, angle] = camBtn.dataset.cam3d.split(':');
     if (target === 'body' && activeBodyViewer) activeBodyViewer.setView(angle);
     if (target === 'guide' && guidePlayerState.viewer) guidePlayerState.viewer.setView(angle);
+    if (target === 'focus' && focusViewer) focusViewer.setView(angle);
+    return;
+  }
+
+  // Ir direto do Dashboard ou Lista para um exercício específico no Modo Foco
+  const jumpExBtn = t.closest('[data-jump-ex]');
+  if (jumpExBtn) {
+    stopCadenceCoach();
+    focusExIdx = Number(jumpExBtn.dataset.jumpEx) || 0;
+    workoutMode = 'focus';
+    focusStageTab = 'hd';
+    focusShowSteps = false;
+    syncFocusSetToNextPending();
+    currentTab = 'workout';
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return;
+  }
+
+  // Alternar Modo Foco vs Lista Completa
+  const wModeBtn = t.closest('[data-workout-mode]');
+  if (wModeBtn) {
+    stopCadenceCoach();
+    workoutMode = wModeBtn.dataset.workoutMode;
+    render();
+    return;
+  }
+
+  // Trocar exercício no Stepper do Modo Foco
+  const focusExBtn = t.closest('[data-focus-ex]');
+  if (focusExBtn) {
+    stopCadenceCoach();
+    focusExIdx = Number(focusExBtn.dataset.focusEx) || 0;
+    focusStageTab = 'hd';
+    focusShowSteps = false;
+    syncFocusSetToNextPending();
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  // Selecionar série específica no Modo Foco
+  const focusSetBtn = t.closest('[data-focus-set]');
+  if (focusSetBtn) {
+    focusSetIdx = Number(focusSetBtn.dataset.focusSet) || 0;
+    render();
+    return;
+  }
+
+  // Alternar palco do Modo Foco (3D HD vs 360° Vivo)
+  const focusStageBtn = t.closest('[data-focus-stage]');
+  if (focusStageBtn) {
+    focusStageTab = focusStageBtn.dataset.focusStage;
+    render();
+    return;
+  }
+
+  // Ponto anatômico clicável no palco do Modo Foco
+  const focusPinBtn = t.closest('[data-focus-pin]');
+  if (focusPinBtn) {
+    $$('[data-focus-pin]').forEach((b) => b.classList.toggle('active', b === focusPinBtn));
+    const lbl = $('#focusPinLabel');
+    if (lbl) lbl.textContent = focusPinBtn.dataset.focusPin;
+    return;
+  }
+
+  // Coach de Cadência ao Vivo (Iniciar / Parar)
+  const cadBtn = t.closest('[data-toggle-cadence]');
+  if (cadBtn) {
+    if (cadenceCoach.running) {
+      stopCadenceCoach();
+    } else {
+      const ex = getExerciseById(cadBtn.dataset.toggleCadence);
+      startCadenceCoach(safeMedia3d(ex).tempo);
+    }
+    render();
+    return;
+  }
+
+  // Expandir/ocultar Passo a Passo & Erros no Modo Foco
+  if (t.closest('[data-toggle-steps]')) {
+    focusShowSteps = !focusShowSteps;
+    render();
     return;
   }
 
@@ -1515,9 +1934,14 @@ document.addEventListener('click', async (e) => {
   // Selecionar dia da ficha
   const dayBtn = t.closest('[data-select-day]');
   if (dayBtn) {
+    stopCadenceCoach();
     const idx = Number(dayBtn.dataset.selectDay);
     state.profile.activeDayIndex = idx;
     state.activeWorkout = createActiveSessionFromPlan(state, state.activeWorkout.splitKey, idx);
+    focusExIdx = 0;
+    focusSetIdx = 0;
+    focusStageTab = 'hd';
+    focusShowSteps = false;
     showToast(`Ficha carregada: ${state.activeWorkout.title}`);
     render();
     return;
@@ -1556,7 +1980,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Concluir Série (dispara cronômetro automático + feedback tátil)
+  // Concluir Série (dispara cronômetro automático + avança automaticamente no Modo Foco)
   const doneBtn = t.closest('[data-toggle-set]');
   if (doneBtn) {
     const [exIdx, sIdx] = doneBtn.dataset.toggleSet.split(':').map(Number);
@@ -1564,12 +1988,16 @@ document.addEventListener('click', async (e) => {
     const set = item.sets[sIdx];
     set.done = !set.done;
     if (set.done) {
+      stopCadenceCoach();
       if (!state.activeWorkout.startedAt) state.activeWorkout.startedAt = new Date().toISOString();
       playTickBeep(880, 0.08);
       if (navigator.vibrate) navigator.vibrate(45);
       const ex = getExerciseById(item.exerciseId);
       const rest = set.setType === 'warmup' ? 45 : item.restSec;
       startRestTimer(rest, ex.name);
+      // Avança para próxima série pendente no Modo Foco
+      const nextUndone = item.sets.findIndex((x, i) => i > sIdx && !x.done);
+      if (nextUndone >= 0) focusSetIdx = nextUndone;
     }
     render();
     return;
@@ -1879,9 +2307,14 @@ document.addEventListener('change', (e) => {
   const t = e.target;
 
   if (t.id === 'selSplit') {
+    stopCadenceCoach();
     state.profile.split = t.value;
     state.profile.activeDayIndex = 0;
     state.activeWorkout = createActiveSessionFromPlan(state, t.value, 0);
+    focusExIdx = 0;
+    focusSetIdx = 0;
+    focusStageTab = 'hd';
+    focusShowSteps = false;
     showToast(`Divisão alterada para ${SPLITS[t.value].name}`);
     render();
     return;
@@ -2028,7 +2461,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('./sw.js?v=5').then((reg) => reg.update()).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=6').then((reg) => reg.update()).catch(() => {});
 }
 
 // ---------- Boot com Auto-Recuperação ----------

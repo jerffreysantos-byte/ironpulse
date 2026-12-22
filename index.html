@@ -11,18 +11,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=5" />
+  <link rel="stylesheet" href="./css/styles.css?v=6" />
   <script>
-    // Limpa caches antigos de Service Workers (v1-v4) para evitar mistura de módulos JS
+    // Limpa caches antigos de Service Workers (v1-v5) para evitar mistura de módulos JS
     (function () {
       try {
-        if ('caches' in window && localStorage.getItem('ironpulse_cache_ver') !== 'v5') {
+        if ('caches' in window && localStorage.getItem('ironpulse_cache_ver') !== 'v6') {
           caches.keys().then(function (keys) {
             keys.forEach(function (k) {
-              if (k !== 'ironpulse-v5') caches.delete(k);
+              if (k !== 'ironpulse-v6') caches.delete(k);
             });
           });
-          localStorage.setItem('ironpulse_cache_ver', 'v5');
+          localStorage.setItem('ironpulse_cache_ver', 'v6');
         }
       } catch (e) {}
     })();
@@ -98,6 +98,6 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

@@ -1,14 +1,39 @@
 // ============================================================================
 // IRONPULSE — Motor de Cálculos (TMB/GET, Ciclagem, Progressão, Fadiga, Troca)
 // ============================================================================
-import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB, EXERCISE_3D_MEDIA } from './data.js?v=5';
+import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB, EXERCISE_3D_MEDIA, EXERCISE_3D_BY_ID } from './data.js?v=6';
 
 export function getExercise3DMedia(ex) {
-  if (!ex) return EXERCISE_3D_MEDIA.chest;
-  if (ex.id === 'leg_press_45' || ex.id === 'cadeira_extensora') return EXERCISE_3D_MEDIA.quads_press;
-  if (ex.muscle === 'quads' || ex.muscle === 'calves') return EXERCISE_3D_MEDIA.quads_squat;
+  if (!ex) return EXERCISE_3D_BY_ID.supino_inclinado_halter;
+  if (EXERCISE_3D_BY_ID[ex.id]) return EXERCISE_3D_BY_ID[ex.id];
   if (EXERCISE_3D_MEDIA[ex.muscle]) return EXERCISE_3D_MEDIA[ex.muscle];
-  return EXERCISE_3D_MEDIA.chest;
+  return EXERCISE_3D_BY_ID.supino_inclinado_halter;
+}
+
+// Calculadora Visual de Anilhas Olímpicas por Lado (inovador para uso na academia!)
+export function calculateBarbellPlates(totalKg, equipment = 'Barra') {
+  const w = Number(totalKg) || 0;
+  if (equipment === 'Halteres') {
+    return { mode: 'dumbbell', perHand: w, total: Math.round(w * 2 * 10) / 10, plates: [] };
+  }
+  if (equipment === 'Peso Corporal' || w <= 0) {
+    return { mode: 'bodyweight', perSide: 0, barKg: 0, plates: [] };
+  }
+  if (equipment === 'Polia' || equipment === 'Máquina') {
+    // Leg Press 45 usa anilhas por lado (sem barra fixa de 20kg)
+    return { mode: 'stack', total: w, plates: [] };
+  }
+  const barKg = equipment === 'Smith' ? 15 : 20;
+  let perSide = Math.max(0, (w - barKg) / 2);
+  const available = [25, 20, 15, 10, 5, 2.5, 1.25];
+  const plates = [];
+  for (const p of available) {
+    while (perSide + 0.001 >= p) {
+      plates.push(p);
+      perSide -= p;
+    }
+  }
+  return { mode: 'barbell', barKg, perSide: Math.max(0, Math.round(((w - barKg) / 2) * 10) / 10), plates };
 }
 
 export function getExerciseById(id) {

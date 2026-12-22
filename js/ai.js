@@ -1,7 +1,7 @@
 // ============================================================================
 // IRONPULSE — Módulo de IA (Análise de Prato por Foto / Texto via Gemini ou Local)
 // ============================================================================
-import { FOOD_DB } from './data.js?v=5';
+import { FOOD_DB } from './data.js?v=6';
 
 const SYNONYMS = [
   { key: 'frango',     rx: /frango|peito|galinha|file de frango/i },
