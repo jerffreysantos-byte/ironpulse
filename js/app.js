@@ -3,24 +3,24 @@
 // ============================================================================
 import {
   EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES, ACTIVITY_LEVELS
-} from './data.js?v=7';
+} from './data.js?v=8';
 import {
   getExerciseById, getPhaseById, calculateMetabolics, getDailyNutritionTargets,
   getSmartSwaps, getProgressionSuggestion, computeMuscleRecovery,
   getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics, calculateBarbellPlates
-} from './engine.js?v=7';
-import { renderExerciseAnimation } from './animations.js?v=7';
-import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js?v=7';
-import { renderBodyMapSVG } from './body-svg.js?v=7';
-import { drawRadarChart, drawProgressionChart } from './charts.js?v=7';
+} from './engine.js?v=8';
+import { renderExerciseAnimation } from './animations.js?v=8';
+import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js?v=8';
+import { renderBodyMapSVG } from './body-svg.js?v=8';
+import { drawRadarChart, drawProgressionChart } from './charts.js?v=8';
 import {
   playTickBeep, playRestFinishedAlert, requestNotificationPermission,
   acquireWakeLock, releaseWakeLock
-} from './audio.js?v=7';
-import { analyzeMealWithAI, calcItemMacros } from './ai.js?v=7';
+} from './audio.js?v=8';
+import { analyzeMealWithAI, calcItemMacros } from './ai.js?v=8';
 import {
   loadState, saveState, todayISO, createActiveSessionFromPlan, resetDemoState
-} from './store.js?v=7';
+} from './store.js?v=8';
 
 const FALLBACK_MEDIA_3D = {
   image: './assets/3d/incline_press.jpg',
@@ -2461,7 +2461,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('./sw.js?v=7').then((reg) => reg.update()).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=8').then((reg) => reg.update()).catch(() => {});
 }
 
 // ---------- Boot com Auto-Recuperação ----------

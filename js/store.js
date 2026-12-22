@@ -1,7 +1,7 @@
 // ============================================================================
 // IRONPULSE — Persistência LocalStorage + Dados Iniciais Realistas (Demo MVP)
 // ============================================================================
-import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=7';
+import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=8';
 
 const STORAGE_KEY = 'ironpulse_mvp_state_v6';
 
@@ -39,7 +39,7 @@ function buildSeedState() {
     gymType: 'full',
     split: 'ABC',
     activeDayIndex: 0,
-    priorityMuscles: ['chest', 'back', 'shoulders'],
+    priorityMuscles: ['chest', 'back', 'quads', 'hamstrings', 'calves'],
     carbCycling: true,
     syncCardioToDiet: true,
     geminiApiKey: '',
@@ -293,8 +293,14 @@ export function loadState() {
       saveState(seeded);
       return seeded;
     }
-    // Sincroniza Dia C (Pernas — 5 máquinas) se o usuário estiver com a ficha antiga aberta
-    if (parsed.activeWorkout.splitKey === 'ABC' && parsed.activeWorkout.dayIndex === 2 && parsed.activeWorkout.exercises.length !== 5) {
+    // Sincroniza Dia C (Pernas Hipertrofia — 8 exercícios / 4 séries de trabalho nas pernas)
+    const legPriorities = ['quads', 'hamstrings', 'calves'];
+    if (Array.isArray(parsed.profile.priorityMuscles)) {
+      legPriorities.forEach((m) => {
+        if (!parsed.profile.priorityMuscles.includes(m)) parsed.profile.priorityMuscles.push(m);
+      });
+    }
+    if (parsed.activeWorkout.splitKey === 'ABC' && parsed.activeWorkout.dayIndex === 2 && parsed.activeWorkout.exercises.length !== 8) {
       parsed.activeWorkout = createActiveSessionFromPlan(parsed, 'ABC', 2);
       saveState(parsed);
     }

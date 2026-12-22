@@ -1,7 +1,7 @@
 // ============================================================================
 // IRONPULSE — Motor de Cálculos (TMB/GET, Ciclagem, Progressão, Fadiga, Troca)
 // ============================================================================
-import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB, EXERCISE_3D_MEDIA, EXERCISE_3D_BY_ID } from './data.js?v=7';
+import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB, EXERCISE_3D_MEDIA, EXERCISE_3D_BY_ID } from './data.js?v=8';
 
 export function getExercise3DMedia(ex) {
   if (!ex) return EXERCISE_3D_BY_ID.supino_inclinado_halter;

@@ -656,19 +656,23 @@ export const SPLITS = {
       },
       {
         code: 'C',
-        title: 'Treino C — Pernas Completo (5 Máquinas)',
+        title: 'Treino C — Pernas Hipertrofia Máxima (7 Pernas + Core)',
         groups: [
           { label: 'Quadríceps', count: 3, color: '#EF4444' },
-          { label: 'Posterior', count: 1, color: '#F59E0B' },
-          { label: 'Panturrilha', count: 1, color: '#22C55E' }
+          { label: 'Posterior', count: 2, color: '#F59E0B' },
+          { label: 'Glúteo/Pant.', count: 2, color: '#A78BFA' },
+          { label: 'Core', count: 1, color: '#22C55E' }
         ],
         intensity: 'heavy',
         exercises: [
           'agachamento_livre',
           'leg_press_45',
           'cadeira_extensora',
+          'stiff_barra',
           'mesa_flexora',
-          'panturrilha_em_pe'
+          'elevacao_pelvica',
+          'panturrilha_em_pe',
+          'abdominal_cabo_crunch'
         ]
       }
     ]
