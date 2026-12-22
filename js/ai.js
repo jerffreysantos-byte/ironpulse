@@ -25,14 +25,19 @@ const SYNONYMS = [
 export function calcItemMacros(food, grams) {
   const g = Math.max(1, Number(grams) || food.defaultG || 100);
   const f = g / 100;
+  const p = Math.round(food.p * f * 10) / 10;
+  const c = Math.round(food.c * f * 10) / 10;
+  const fat = Math.round(food.f * f * 10) / 10;
+  // Reconciliação exata 4/4/9 para nunca dar diferença entre macros e calorias
+  const kcal = Math.round(p * 4 + c * 4 + fat * 9);
   return {
     name: food.name,
     grams: Math.round(g),
-    kcal: Math.round(food.kcal * f),
-    p: Math.round(food.p * f * 10) / 10,
-    c: Math.round(food.c * f * 10) / 10,
-    f: Math.round(food.f * f * 10) / 10,
-    per100: { kcal: food.kcal, p: food.p, c: food.c, f: food.f }
+    kcal,
+    p,
+    c,
+    f: fat,
+    per100: { kcal: Math.round(food.p * 4 + food.c * 4 + food.f * 9), p: food.p, c: food.c, f: food.f }
   };
 }
 

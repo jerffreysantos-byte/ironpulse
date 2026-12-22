@@ -2,7 +2,7 @@
 // IRONPULSE — Controlador SPA Principal (Dashboard, Treino, Dieta, Cardio, Fadiga)
 // ============================================================================
 import {
-  EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES
+  EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES, ACTIVITY_LEVELS
 } from './data.js';
 import {
   getExerciseById, getPhaseById, calculateMetabolics, getDailyNutritionTargets,
@@ -10,6 +10,7 @@ import {
   getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics
 } from './engine.js';
 import { renderExerciseAnimation } from './animations.js';
+import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js';
 import { renderBodyMapSVG } from './body-svg.js';
 import { drawRadarChart, drawProgressionChart } from './charts.js';
 import {
@@ -28,8 +29,9 @@ let selectedChartMetric = 'maxKg';
 let selectedMuscleDetail = null;
 let pendingMealDraft = null;
 let deferredInstallPrompt = null;
-let guidePlayerState = { exerciseId: null, speed: 1 };
+let guidePlayerState = { exerciseId: null, speed: 1, viewer: null };
 let profileDraftGoal = null;
+let activeBodyViewer = null;
 
 // Cronômetro baseado em timestamp real (preciso mesmo se a tela bloquear)
 const restTimer = {
@@ -62,6 +64,8 @@ function openSheet(html) {
 }
 
 function closeSheet() {
+  disposeViewer3D('guide3DStage');
+  guidePlayerState.viewer = null;
   $('#sheetBackdrop').classList.add('hidden');
   $('#sheetContent').innerHTML = '';
 }
@@ -314,20 +318,30 @@ function renderDashboard() {
       </section>
     </div>
 
-    <!-- Mapa Rápido de Recuperação Muscular -->
+    <!-- Mapa 3D Interativo de Recuperação Muscular (Three.js 360°) -->
     <section class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">🧬 Recuperação Muscular</div>
-          <div class="card-subtitle">Toque em um músculo para ver fadiga</div>
+          <div class="card-title">🧬 Corpo Anatômico 3D (360°)</div>
+          <div class="card-subtitle">Arraste para girar • Toque no músculo para ver fadiga</div>
         </div>
         <button class="btn btn-ghost btn-xs" data-goto="analytics">Radar →</button>
       </div>
-      ${renderBodyMapSVG({ mode: 'heatmap', recoveryMap, compact: true })}
-      <div class="legend-row">
-        <span><i class="dot" style="background:var(--ok)"></i>Pronto</span>
-        <span><i class="dot" style="background:var(--warn)"></i>Moderada</span>
-        <span><i class="dot" style="background:var(--danger)"></i>Recuperando</span>
+      <div class="stage-3d-shell">
+        <span class="stage-3d-badge">🔄 3D Interativo • Arraste 360°</span>
+        <div class="stage-3d-canvas" id="dash3DStage" style="height:260px"></div>
+        <div class="stage-3d-controls">
+          <div class="stage-3d-btn-group">
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:front">Frente</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:back">Costas</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:spin">360°</button>
+          </div>
+          <div class="legend-row" style="margin:0;gap:9px">
+            <span><i class="dot" style="background:var(--ok)"></i>Pronto</span>
+            <span><i class="dot" style="background:var(--warn)"></i>Mod.</span>
+            <span><i class="dot" style="background:var(--danger)"></i>Fadiga</span>
+          </div>
+        </div>
       </div>
     </section>
   `;
@@ -538,6 +552,19 @@ function renderNutrition() {
         <button class="btn btn-cyan btn-sm" data-add-water="500">💧 +500 ml</button>
         <button class="btn btn-ghost btn-sm" data-add-water="-250" title="Remover 250ml">−250</button>
       </div>
+
+      <!-- Prova Real 100% Exata dos Cálculos (4/4/9) -->
+      <div class="math-proof">
+        <div class="math-proof-row"><span>TMB (${esc(targets.formulaUsed)})</span><strong>${targets.bmr} kcal</strong></div>
+        <div class="math-proof-row"><span>× Atividade (${esc(targets.activity.label.split('(')[0].trim())} ×${targets.activity.factor})</span><strong>${targets.tdee} kcal (GET)</strong></div>
+        <div class="math-proof-row"><span>Fase ${esc(targets.phase.short)} (${targets.phase.kcalDelta >= 0 ? '+' : ''}${targets.phase.kcalDelta})</span><strong>${targets.baseTargetCalories} kcal</strong></div>
+        ${targets.cyclingDeltaKcal !== 0 ? `<div class="math-proof-row"><span>Ciclagem (${state.dayMode === 'heavy' ? 'Pesado' : 'Descanso'})</span><strong>${targets.cyclingDeltaKcal >= 0 ? '+' : ''}${targets.cyclingDeltaKcal} kcal</strong></div>` : ''}
+        ${targets.cardioBonus > 0 ? `<div class="math-proof-row"><span>+ Cardio Sincronizado Hoje</span><strong style="color:var(--cyan)">+${targets.cardioBonus} kcal</strong></div>` : ''}
+        <div class="math-proof-row math-proof-total">
+          <span>✓ Prova Real: ${targets.proteinG}P×4 + ${targets.carbsG}C×4 + ${targets.fatG}G×9</span>
+          <span>${targets.targetCalories} kcal</span>
+        </div>
+      </div>
     </section>
 
     <!-- Ações Rápidas: Foto IA + Alimento Rápido -->
@@ -670,19 +697,30 @@ function renderAnalytics() {
   const detail = selectedMuscleDetail ? recoveryMap[selectedMuscleDetail] : null;
 
   return `
-    <!-- Mapa Muscular de Recuperação (Heatmap Completo) -->
+    <!-- Mapa Muscular 3D Interativo de Recuperação (Three.js 360°) -->
     <section class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">🧬 Mapa de Recuperação (Heatmap)</div>
-          <div class="card-subtitle">Toque em qualquer músculo para ver status</div>
+          <div class="card-title">🧬 Mapa Anatômico 3D de Fadiga</div>
+          <div class="card-subtitle">Arraste em 360° e toque em qualquer músculo</div>
         </div>
       </div>
-      ${renderBodyMapSVG({ mode: 'heatmap', recoveryMap, compact: false })}
-      <div class="legend-row">
-        <span><i class="dot" style="background:var(--ok)"></i>≥80% Pronto</span>
-        <span><i class="dot" style="background:var(--warn)"></i>45–79% Moderado</span>
-        <span><i class="dot" style="background:var(--danger)"></i>&lt;45% Fadigado</span>
+      <div class="stage-3d-shell">
+        <span class="stage-3d-badge">🔄 Modelo 3D • Clique no músculo</span>
+        <div class="stage-3d-canvas" id="analytics3DStage" style="height:310px"></div>
+        <div class="stage-3d-controls">
+          <div class="stage-3d-btn-group">
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:front">Frente</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:side">Perfil</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:back">Costas</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="body:spin">360°</button>
+          </div>
+          <div class="legend-row" style="margin:0;gap:9px">
+            <span><i class="dot" style="background:var(--ok)"></i>≥80%</span>
+            <span><i class="dot" style="background:var(--warn)"></i>45–79%</span>
+            <span><i class="dot" style="background:var(--danger)"></i>&lt;45%</span>
+          </div>
+        </div>
       </div>
 
       ${detail ? `
@@ -784,50 +822,89 @@ function openSwapSheet(exIdx) {
 
 function openExerciseGuideSheet(exerciseId, speed = 1) {
   const ex = getExerciseById(exerciseId);
-  guidePlayerState = { exerciseId: ex.id, speed };
+  const k = ex.kinesiology;
+  guidePlayerState = { exerciseId: ex.id, speed, viewer: null };
+
   openSheet(`
     <div class="card-header">
       <div>
         <div class="card-title">🎬 ${esc(ex.name)}</div>
-        <div class="card-subtitle">${esc(ex.subLabel)} • ${esc(ex.equipment)} • Faixa ${ex.repRange[0]}–${ex.repRange[1]} reps</div>
+        <div class="card-subtitle">Cinesiologia 3D • ${esc(ex.subLabel)} • ${esc(ex.equipment)}</div>
       </div>
       <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
     </div>
 
-    <!-- Player Biomecânico Animado em Movimento -->
-    <div style="margin-bottom:14px">
-      <div id="guideAnimBox">
-        ${renderExerciseAnimation(ex.id, { size: 'hd', speed })}
-      </div>
-      <div class="anim-player-bar">
-        <span class="badge badge-lime">● Músculo-alvo destacado</span>
-        <div class="row-gap">
-          <button class="btn ${speed === 0.6 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="0.6">0.5× Lento</button>
-          <button class="btn ${speed === 1 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="1">1× Normal</button>
-          <button class="btn ${speed === 1.4 ? 'btn-primary' : 'btn-secondary'} btn-xs" data-anim-speed="1.4">1.5×</button>
+    <!-- Simulador 3D Interativo (Arraste 360° — Vermelho=Primário, Laranja=Secundário, Verde=Estabilizador) -->
+    <div class="stage-3d-shell crimson-border">
+      <span class="stage-3d-badge">🎬 3D em Movimento • Arraste 360°</span>
+      <div class="stage-3d-canvas" id="guide3DStage" style="height:265px"></div>
+      <div class="stage-3d-controls">
+        <div class="stage-3d-btn-group">
+          <button class="btn btn-secondary btn-xs" data-cam3d="guide:front">Frente</button>
+          <button class="btn btn-secondary btn-xs" data-cam3d="guide:side">Perfil</button>
+          <button class="btn btn-secondary btn-xs" data-cam3d="guide:back">Costas</button>
+          <button class="btn btn-secondary btn-xs" data-cam3d="guide:spin">360°</button>
+        </div>
+        <div class="stage-3d-btn-group">
+          <button class="btn btn-secondary btn-xs" data-anim-speed="0.5">0.5×</button>
+          <button class="btn btn-primary btn-xs" data-anim-speed="1">1×</button>
+          <button class="btn btn-secondary btn-xs" data-anim-speed="1.5">1.5×</button>
+          <button class="btn btn-ghost btn-xs" id="btnPause3D">⏯</button>
         </div>
       </div>
     </div>
 
-    <div style="margin-bottom:10px">
-      <div class="badge badge-lime" style="margin-bottom:6px">PASSO A PASSO DA EXECUÇÃO</div>
-      <ol style="margin:0;padding-left:18px;font-size:13px;color:var(--text)">
-        ${ex.steps.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
-      </ol>
+    <div class="legend-row" style="margin-top:8px">
+      <span><i class="dot" style="background:#EF4444"></i>1. Primários</span>
+      <span><i class="dot" style="background:#F59E0B"></i>2. Secundários</span>
+      <span><i class="dot" style="background:#22C55E"></i>3. Estabilizadores</span>
     </div>
-    <div style="margin-bottom:10px">
-      <div class="badge badge-green" style="margin-bottom:6px">DICAS DE POSTURA PRO</div>
-      <ul style="margin:0;padding-left:18px;font-size:13px;color:#CBD5E1">
-        ${ex.posture.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
-      </ul>
-    </div>
-    <div>
-      <div class="badge badge-red" style="margin-bottom:6px">ERROS COMUNS A EVITAR</div>
-      <ul style="margin:0;padding-left:18px;font-size:13px;color:#FCA5A5">
-        ${ex.mistakes.map((s) => `<li style="margin-bottom:4px">${esc(s)}</li>`).join('')}
-      </ul>
+
+    <!-- Mapa Mental de Cinesiologia Completo (7 Blocos Profissionais) -->
+    <div class="kin-grid">
+      <div class="kin-card c-red">
+        <div class="kin-title" style="color:#F87171">1 • Músculos Primários</div>
+        <ul class="kin-list">${k.primarios.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      </div>
+      <div class="kin-card c-orange">
+        <div class="kin-title" style="color:#FBBF24">2 • Secundários</div>
+        <ul class="kin-list">${k.secundarios.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      </div>
+      <div class="kin-card c-green">
+        <div class="kin-title" style="color:#4ADE80">3 • Estabilizadores</div>
+        <ul class="kin-list">${k.estabilizadores.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      </div>
+      <div class="kin-card c-cyan">
+        <div class="kin-title" style="color:#38BDF8">4 • Movimento Articular</div>
+        <ul class="kin-list">${k.movimentos.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      </div>
+      <div class="kin-card c-purple full">
+        <div class="kin-title" style="color:#C4B5FD">5 • Plano Anatômico & Cadeia</div>
+        <div style="font-size:12px;color:#DCE4F0">${esc(k.plano)}</div>
+      </div>
+      <div class="kin-card c-green full">
+        <div class="kin-title" style="color:#4ADE80">6 • Execução Correta & Postura</div>
+        <ol class="kin-list">${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+        <ul class="kin-list" style="margin-top:6px;color:#94A3B8">${ex.posture.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+      </div>
+      <div class="kin-card c-gold full">
+        <div class="kin-title" style="color:#FCD34D">⭐ Dica de Ouro</div>
+        <div style="font-size:12.5px;color:#FEF3C7;font-weight:600">${esc(k.dicaOuro)}</div>
+      </div>
+      <div class="kin-card c-red full">
+        <div class="kin-title" style="color:#FCA5A5">7 • Erros Comuns a Evitar</div>
+        <ul class="kin-list" style="color:#FECACA">${ex.mistakes.map((s) => `<li>✕ ${esc(s)}</li>`).join('')}</ul>
+      </div>
     </div>
   `);
+
+  mountViewer3D('guide3DStage', {
+    mode: 'exercise',
+    exercise: ex,
+    height: 265,
+    speed,
+    autoRotate: false
+  }).then((v) => { guidePlayerState.viewer = v; });
 }
 
 function openPhotoAISheet() {
@@ -942,19 +1019,27 @@ function renderProfileLiveCalc(draftProfile) {
   box.innerHTML = `
     <div class="stats-3">
       <div class="mini-stat"><div class="val">${c.bmr}</div><div class="lbl">TMB (${c.bodyFatPct ? 'Katch' : 'Mifflin'})</div></div>
-      <div class="mini-stat"><div class="val" style="color:var(--cyan)">${c.tdee}</div><div class="lbl">GET / dia</div></div>
-      <div class="mini-stat"><div class="val text-lime">${c.targetCalories}</div><div class="lbl">Meta kcal</div></div>
+      <div class="mini-stat"><div class="val" style="color:var(--cyan)">${c.tdee}</div><div class="lbl">GET (×${c.activity.factor})</div></div>
+      <div class="mini-stat"><div class="val text-lime">${c.targetCalories}</div><div class="lbl">Meta Base</div></div>
     </div>
     <div class="bio-strip">
-      <div class="bio-chip"><strong style="color:var(--protein)">${c.proteinG}g</strong><span>Proteína</span></div>
-      <div class="bio-chip"><strong style="color:var(--carbs)">${c.carbsG}g</strong><span>Carbo</span></div>
-      <div class="bio-chip"><strong style="color:var(--fat)">${c.fatG}g</strong><span>Gordura</span></div>
+      <div class="bio-chip"><strong style="color:var(--protein)">${c.proteinG}g</strong><span>${c.kcalFromP} kcal</span></div>
+      <div class="bio-chip"><strong style="color:var(--carbs)">${c.carbsG}g</strong><span>${c.kcalFromC} kcal</span></div>
+      <div class="bio-chip"><strong style="color:var(--fat)">${c.fatG}g</strong><span>${c.kcalFromF} kcal</span></div>
       <div class="bio-chip"><strong style="color:var(--cyan)">${(c.waterMl / 1000).toFixed(1)}L</strong><span>Água/dia</span></div>
     </div>
-    <div class="text-dim mt-8" style="font-size:11.5px;text-align:center">
-      IMC <strong>${c.bmi}</strong>
-      ${c.leanMassKg ? ` • Massa Magra <strong>${c.leanMassKg} kg</strong> • Gordura <strong>${c.fatMassKg} kg</strong>` : ''}
-      ${c.etaWeeks ? ` • Previsão até meta: <strong>~${c.etaWeeks} sem.</strong>` : ''}
+    <div class="math-proof">
+      <div class="math-proof-row"><span>Fórmula TMB: <strong>${esc(c.formulaUsed)}</strong></span><strong>${c.bmr} kcal</strong></div>
+      <div class="math-proof-row"><span>GET (${c.bmr} × ${c.activity.factor}) ${c.phase.kcalDelta >= 0 ? '+' : '−'} ${Math.abs(c.phase.kcalDelta)} (${esc(c.phase.short)})</span><strong>${c.tdee + c.phase.kcalDelta} kcal</strong></div>
+      <div class="math-proof-row math-proof-total">
+        <span>✓ Prova Real Macros: ${c.kcalFromP} + ${c.kcalFromC} + ${c.kcalFromF}</span>
+        <span>= ${c.targetCalories} kcal</span>
+      </div>
+      <div class="text-dim mt-8" style="font-size:11px;text-align:center">
+        IMC <strong>${c.bmi}</strong>
+        ${c.leanMassKg ? ` • Massa Magra <strong>${c.leanMassKg} kg</strong> • Gordura <strong>${c.fatMassKg} kg</strong>` : ''}
+        ${c.etaWeeks ? ` • Previsão até meta: <strong>~${c.etaWeeks} sem.</strong>` : ''}
+      </div>
     </div>
   `;
 }
@@ -977,6 +1062,7 @@ function readProfileDraftFromForm() {
     chestCm: fd.get('chestCm') ? Number(fd.get('chestCm')) : '',
     thighCm: fd.get('thighCm') ? Number(fd.get('thighCm')) : '',
     goal: profileDraftGoal || getPhaseById(state.profile.goal).id,
+    activityLevel: fd.get('activityLevel') || 'moderate',
     level: fd.get('level'),
     daysPerWeek: Number(fd.get('daysPerWeek')) || 5,
     maxMinutes: Number(fd.get('maxMinutes')) || 60,
@@ -1045,7 +1131,13 @@ function openProfileSheet() {
         <div class="field"><label>Coxa (cm)</label><input class="input" type="number" step="0.5" name="thighCm" value="${p.thighCm || ''}" placeholder="60" /></div>
       </div>
 
-      <div class="badge badge-amber" style="margin:6px 0 8px">4. ROTINA, ACADEMIA & PRIORIDADES</div>
+      <div class="badge badge-amber" style="margin:6px 0 8px">4. ATIVIDADE DIÁRIA, ACADEMIA & PRIORIDADES</div>
+      <div class="field">
+        <label>Nível de Atividade Diária (fator real do GET)</label>
+        <select class="select" name="activityLevel">
+          ${ACTIVITY_LEVELS.map((a) => `<option value="${a.id}" ${(p.activityLevel || 'moderate') === a.id ? 'selected' : ''}>${esc(a.label)} (×${a.factor})</option>`).join('')}
+        </select>
+      </div>
       <div class="form-grid-2">
         <div class="field"><label>Dias/semana</label><input class="input" type="number" name="daysPerWeek" value="${p.daysPerWeek}" min="2" max="7" /></div>
         <div class="field"><label>Tempo máx (min)</label><input class="input" type="number" name="maxMinutes" value="${p.maxMinutes}" min="25" max="150" /></div>
@@ -1101,6 +1193,9 @@ function updateCardioPreview() {
 
 function render() {
   saveState(state);
+  disposeViewer3D('dash3DStage');
+  disposeViewer3D('analytics3DStage');
+  activeBodyViewer = null;
 
   // Atualizar estado da barra inferior
   $$('.nav-item').forEach((btn) => {
@@ -1108,15 +1203,40 @@ function render() {
   });
 
   const view = $('#mainView');
-  if (currentTab === 'dashboard') view.innerHTML = renderDashboard();
-  else if (currentTab === 'workout') view.innerHTML = renderWorkout();
-  else if (currentTab === 'nutrition') view.innerHTML = renderNutrition();
-  else if (currentTab === 'cardio') {
+  if (currentTab === 'dashboard') {
+    view.innerHTML = renderDashboard();
+    const rec = computeMuscleRecovery(state.workoutHistory);
+    mountViewer3D('dash3DStage', {
+      mode: 'heatmap',
+      recoveryMap: rec,
+      height: 260,
+      autoRotate: true,
+      onSelectMuscle: (mKey) => {
+        selectedMuscleDetail = mKey;
+        currentTab = 'analytics';
+        render();
+      }
+    }).then((v) => { activeBodyViewer = v; });
+  } else if (currentTab === 'workout') {
+    view.innerHTML = renderWorkout();
+  } else if (currentTab === 'nutrition') {
+    view.innerHTML = renderNutrition();
+  } else if (currentTab === 'cardio') {
     view.innerHTML = renderCardio();
     updateCardioPreview();
   } else if (currentTab === 'analytics') {
     view.innerHTML = renderAnalytics();
     const rec = computeMuscleRecovery(state.workoutHistory);
+    mountViewer3D('analytics3DStage', {
+      mode: 'heatmap',
+      recoveryMap: rec,
+      height: 310,
+      autoRotate: true,
+      onSelectMuscle: (mKey) => {
+        selectedMuscleDetail = mKey;
+        render();
+      }
+    }).then((v) => { activeBodyViewer = v; });
     drawRadarChart($('#radarCanvas'), rec);
     const st = getExerciseStats(selectedChartExercise, state.workoutHistory);
     drawProgressionChart($('#progressCanvas'), st.points, selectedChartMetric);
@@ -1171,10 +1291,31 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Velocidade da Animação do Guia do Exercício
+  // Controles de câmera 3D (Frente / Perfil / Costas / 360°)
+  const camBtn = t.closest('[data-cam3d]');
+  if (camBtn) {
+    const [target, angle] = camBtn.dataset.cam3d.split(':');
+    if (target === 'body' && activeBodyViewer) activeBodyViewer.setView(angle);
+    if (target === 'guide' && guidePlayerState.viewer) guidePlayerState.viewer.setView(angle);
+    return;
+  }
+
+  // Velocidade / Pausa do Simulador 3D de Exercício
   const speedBtn = t.closest('[data-anim-speed]');
-  if (speedBtn && guidePlayerState.exerciseId) {
-    openExerciseGuideSheet(guidePlayerState.exerciseId, Number(speedBtn.dataset.animSpeed));
+  if (speedBtn && guidePlayerState.viewer) {
+    const sp = Number(speedBtn.dataset.animSpeed);
+    guidePlayerState.speed = sp;
+    guidePlayerState.viewer.setSpeed(sp);
+    $$('[data-anim-speed]').forEach((b) => {
+      b.classList.toggle('btn-primary', Number(b.dataset.animSpeed) === sp);
+      b.classList.toggle('btn-secondary', Number(b.dataset.animSpeed) !== sp);
+    });
+    return;
+  }
+
+  if (t.closest('#btnPause3D') && guidePlayerState.viewer) {
+    const isPaused = guidePlayerState.viewer.togglePause();
+    $('#btnPause3D').textContent = isPaused ? '▶' : '⏯';
     return;
   }
 

@@ -3,7 +3,7 @@
 // ============================================================================
 import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js';
 
-const STORAGE_KEY = 'ironpulse_mvp_state_v1';
+const STORAGE_KEY = 'ironpulse_mvp_state_v3';
 
 export function todayISO() {
   const d = new Date();
@@ -32,6 +32,7 @@ function buildSeedState() {
     chestCm: 104,
     thighCm: 60,
     goal: 'lean_bulk',
+    activityLevel: 'moderate',
     level: 'intermediate',
     daysPerWeek: 5,
     maxMinutes: 60,
@@ -156,15 +157,15 @@ function buildSeedState() {
       date: today,
       slot: 'breakfast',
       title: 'Café Proteico (Ovos + Cuscuz + Banana)',
-      kcal: 486,
+      kcal: 496, // 24.6*4 + 64.9*4 + 15.4*9 = 98.4 + 259.6 + 138.6 = 496.6 -> 496 exato
       p: 24.6,
-      c: 64.8,
+      c: 64.9,
       f: 15.4,
       aiAnalyzed: false,
       items: [
-        { name: 'Ovo Inteiro Cozido/Mexido', grams: 150, kcal: 219, p: 20.0, c: 0.9, f: 14.3 },
-        { name: 'Cuscuz de Milho Cozido', grams: 150, kcal: 170, p: 3.3, c: 38.0, f: 1.1 },
-        { name: 'Banana Prata', grams: 100, kcal: 98, p: 1.3, c: 26.0, f: 0.1 }
+        { name: 'Ovo Inteiro Cozido/Mexido', grams: 150, kcal: 212, p: 20.0, c: 0.9, f: 14.3 },
+        { name: 'Cuscuz de Milho Cozido', grams: 150, kcal: 175, p: 3.3, c: 38.0, f: 1.1 },
+        { name: 'Banana Prata', grams: 100, kcal: 109, p: 1.3, c: 26.0, f: 0.0 }
       ]
     },
     {
@@ -172,15 +173,15 @@ function buildSeedState() {
       date: today,
       slot: 'lunch',
       title: 'Almoço Maromba (Arroz + Frango + Feijão)',
-      kcal: 672,
+      kcal: 650, // 69.5*4 + 80.4*4 + 5.6*9 = 278 + 321.6 + 50.4 = 650.0 exato
       p: 69.5,
-      c: 80.5,
+      c: 80.4,
       f: 5.6,
       aiAnalyzed: true,
       items: [
-        { name: 'Peito de Frango Grelhado', grams: 180, kcal: 286, p: 57.6, c: 0, f: 4.5 },
-        { name: 'Arroz Branco Cozido', grams: 220, kcal: 282, p: 5.5, c: 61.8, f: 0.4 },
-        { name: 'Feijão Carioca Cozido', grams: 100, kcal: 76, p: 4.8, c: 13.6, f: 0.5 },
+        { name: 'Peito de Frango Grelhado', grams: 180, kcal: 271, p: 57.6, c: 0, f: 4.5 },
+        { name: 'Arroz Branco Cozido', grams: 220, kcal: 273, p: 5.5, c: 61.8, f: 0.4 },
+        { name: 'Feijão Carioca Cozido', grams: 100, kcal: 78, p: 4.8, c: 13.6, f: 0.5 },
         { name: 'Salada / Legumes Cozidos', grams: 100, kcal: 28, p: 1.6, c: 5.0, f: 0.2 }
       ]
     }

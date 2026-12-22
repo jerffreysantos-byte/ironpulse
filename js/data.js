@@ -720,6 +720,154 @@ export const CARDIO_MODALITIES = [
   { id: 'stairmaster', label: 'Escada / HIIT',   icon: '🔥', met: 9.0,  hasDistance: false }
 ];
 
+export const ACTIVITY_LEVELS = [
+  { id: 'sedentary', label: 'Sedentário (escritório, pouco movimento)', factor: 1.25 },
+  { id: 'light',     label: 'Leve (rotina leve + treino 2–3x)',         factor: 1.375 },
+  { id: 'moderate',  label: 'Moderado (ativo no dia + treino 4–5x)',    factor: 1.48 },
+  { id: 'active',    label: 'Intenso (trabalho físico + treino 5–6x)',  factor: 1.60 },
+  { id: 'athlete',   label: 'Atleta (alto gasto diário + 2 sessões)',   factor: 1.725 }
+];
+
+// Mapa Mental de Cinesiologia (7 Blocos estilo Atlas 3D) por porção muscular
+export const KINESIOLOGY_BY_SUB = {
+  upper_chest: {
+    primarios: ['Peitoral maior (feixe clavicular / superior)', 'Peitoral maior (feixe esternal alto)'],
+    secundarios: ['Deltoide anterior', 'Tríceps braquial', 'Serrátil anterior'],
+    estabilizadores: ['Core / Abdômen', 'Manguito rotador', 'Trapézio inferior (retração escapular)'],
+    movimentos: ['Adução horizontal do ombro', 'Flexão do ombro', 'Extensão dos cotovelos'],
+    plano: 'Plano transverso/sagital • Eixo longitudinal • Cadeia cinética aberta',
+    dicaOuro: 'Banco a 30° (nunca 60°): maximiza o feixe clavicular sem roubar tensão para o ombro anterior.'
+  },
+  mid_chest: {
+    primarios: ['Peitoral maior (feixe esternal / medial)', 'Peitoral menor'],
+    secundarios: ['Tríceps braquial', 'Deltoide anterior', 'Coracobraquial'],
+    estabilizadores: ['Escápulas retraídas (romboides)', 'Core / Lombares', 'Glúteos e pés firmes'],
+    movimentos: ['Adução horizontal do ombro', 'Extensão dos cotovelos'],
+    plano: 'Plano transverso • Eixo vertical • Cadeia cinética aberta',
+    dicaOuro: 'Mantenha o peito alto e cotovelos a ~45° do tronco; segure 1s no alongamento sem quicar.'
+  },
+  lats_width: {
+    primarios: ['Latíssimo do dorso (Grande dorsal)', 'Redondo maior'],
+    secundarios: ['Bíceps braquial', 'Braquial', 'Trapézio médio e inferior', 'Romboides'],
+    estabilizadores: ['Core (abdômen)', 'Eretor da espinha', 'Manguito rotador', 'Flexores de punho'],
+    movimentos: ['Adução do ombro', 'Depressão escapular', 'Flexão dos cotovelos'],
+    plano: 'Plano frontal (coronal) • Eixo anteroposterior • Cadeia cinética aberta',
+    dicaOuro: 'Inicie o movimento abaixando os ombros (depressão escapular) e puxe os cotovelos para o quadril.'
+  },
+  mid_back: {
+    primarios: ['Latíssimo do dorso', 'Trapézio médio e inferior', 'Romboides', 'Deltoide posterior'],
+    secundarios: ['Bíceps braquial', 'Braquial', 'Braquiorradial', 'Redondo maior'],
+    estabilizadores: ['Eretor da espinha', 'Core / Transverso abdominal', 'Glúteos e isquiotibiais'],
+    movimentos: ['Extensão do ombro', 'Retração escapular', 'Flexão dos cotovelos'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Coluna neutra o tempo todo — conduza a barra até o umbigo fechando as escápulas por 1 segundo.'
+  },
+  front_delt: {
+    primarios: ['Deltoide anterior', 'Deltoide lateral (porção acromial)'],
+    secundarios: ['Tríceps braquial', 'Peitoral superior', 'Trapézio superior e serrátil'],
+    estabilizadores: ['Manguito rotador', 'Core / Abdômen', 'Eretores espinhais'],
+    movimentos: ['Abdução do ombro no plano escapular', 'Extensão dos cotovelos', 'Rotação superior escapular'],
+    plano: 'Plano frontal / escapular • Eixo anteroposterior • Cadeia cinética aberta',
+    dicaOuro: 'Trabalhe no plano escapular (~30° à frente da linha dos ombros) para proteger o manguito rotador.'
+  },
+  lateral_delt: {
+    primarios: ['Deltoide lateral (porção medial / acromial)'],
+    secundarios: ['Supraespinhal', 'Deltoide anterior', 'Trapézio superior'],
+    estabilizadores: ['Core / Oblíquos', 'Serrátil anterior', 'Extensores de punho'],
+    movimentos: ['Abdução do ombro (até 90°)', 'Estabilização escapular'],
+    plano: 'Plano frontal (coronal) • Eixo anteroposterior • Cadeia cinética aberta',
+    dicaOuro: 'Pense em empurrar os halteres para LONGE (para os lados), não para cima — isso tira o trapézio da jogada.'
+  },
+  biceps_long: {
+    primarios: ['Bíceps braquial (cabeça longa e curta)', 'Braquial'],
+    secundarios: ['Braquiorradial', 'Pronador redondo', 'Flexores do punho'],
+    estabilizadores: ['Deltoide anterior (estático)', 'Core / Abdômen', 'Escápulas fixas'],
+    movimentos: ['Flexão do cotovelo', 'Supinação do antebraço'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Trave os cotovelos junto às costelas e controle 3 segundos na descida para máximo estímulo hipertrófico.'
+  },
+  brachialis: {
+    primarios: ['Braquial', 'Braquiorradial (antebraço)'],
+    secundarios: ['Bíceps braquial (cabeça longa)'],
+    estabilizadores: ['Deltoide anterior', 'Core', 'Extensores e flexores do punho'],
+    movimentos: ['Flexão do cotovelo em pegada neutra'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Mantenha o polegar apontando para cima o tempo inteiro — cria volume lateral no braço e antebraço.'
+  },
+  triceps_lat: {
+    primarios: ['Tríceps braquial (cabeça lateral e medial)'],
+    secundarios: ['Ancôneo', 'Tríceps cabeça longa'],
+    estabilizadores: ['Core / Abdômen', 'Grande dorsal (fixação do úmero)', 'Deltoide posterior'],
+    movimentos: ['Extensão completa do cotovelo'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Abra a corda ao lado das coxas no final da extensão sem desencostar os cotovelos do tronco.'
+  },
+  triceps_long: {
+    primarios: ['Tríceps braquial (cabeça longa — maior volume do braço)'],
+    secundarios: ['Tríceps cabeça lateral e medial', 'Ancôneo'],
+    estabilizadores: ['Core / Lombares', 'Manguito rotador', 'Serrátil anterior'],
+    movimentos: ['Extensão do cotovelo com ombro flexionado (alongamento máximo)'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Elevar os braços acima da cabeça alonga a cabeça longa do tríceps — gera até +40% mais hipertrofia.'
+  },
+  quads_compound: {
+    primarios: ['Quadríceps (reto femoral, vasto lateral, medial e intermédio)', 'Glúteo máximo'],
+    secundarios: ['Adutor magno', 'Isquiotibiais (sinergistas)', 'Sóleo e gastrocnêmio'],
+    estabilizadores: ['Eretor da espinha', 'Core / Bracing abdominal', 'Glúteo médio'],
+    movimentos: ['Extensão de joelhos', 'Extensão de quadril', 'Dorsiflexão de tornozelo'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética fechada',
+    dicaOuro: 'Respire fundo travando o abdômen (bracing) antes de descer e empurre o chão com o pé inteiro.'
+  },
+  quads_iso: {
+    primarios: ['Reto femoral', 'Vasto lateral', 'Vasto medial oblíquo (VMO)', 'Vasto intermédio'],
+    secundarios: ['Sartório (mínimo)'],
+    estabilizadores: ['Core / Flexores do quadril', 'Mãos firmes nas alças laterais'],
+    movimentos: ['Extensão isolada dos joelhos'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Segure 1 segundo no topo com contração máxima e desça devagar em 3 segundos sem chutar a carga.'
+  },
+  hams_hinge: {
+    primarios: ['Isquiotibiais (bíceps femoral, semitendíneo e semimembranoso)', 'Glúteo máximo'],
+    secundarios: ['Adutor magno', 'Eretores da espinha'],
+    estabilizadores: ['Latíssimo do dorso (mantém barra colada)', 'Core / Abdômen', 'Antebraços (pegada)'],
+    movimentos: ['Extensão de quadril (dobradiça pélvica)', 'Estabilização isométrica dos joelhos'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética fechada',
+    dicaOuro: 'Deslize a barra rente às pernas empurrando o quadril para trás — pare assim que o quadril parar de recuar.'
+  },
+  hams_curl: {
+    primarios: ['Isquiotibiais (bíceps femoral, semitendíneo, semimembranoso)'],
+    secundarios: ['Gastrocnêmio (panturrilha)', 'Grácil', 'Sartório'],
+    estabilizadores: ['Glúteos (travando a pelve no banco)', 'Core'],
+    movimentos: ['Flexão isolada de joelhos'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Mantenha o quadril colado no estofado durante toda a flexão — levantar o bumbum rouba tensão do posterior.'
+  },
+  glutes_main: {
+    primarios: ['Glúteo máximo', 'Glúteo médio (estabilização lateral)'],
+    secundarios: ['Isquiotibiais', 'Quadríceps', 'Adutor magno'],
+    estabilizadores: ['Core / Abdômen (retroversão pélvica)', 'Eretores da espinha'],
+    movimentos: ['Extensão de quadril com pico de tensão em encurtamento'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética fechada',
+    dicaOuro: 'Olhe sempre para frente (queixo encaixado) e faça 1-2s de pausa contraindo forte o glúteo no topo.'
+  },
+  calves_main: {
+    primarios: ['Gastrocnêmio (cabeça medial e lateral)', 'Sóleo'],
+    secundarios: ['Tibial posterior', 'Fibulares'],
+    estabilizadores: ['Quadríceps (joelho quase estendido)', 'Core / Glúteos'],
+    movimentos: ['Flexão plantar do tornozelo'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética fechada',
+    dicaOuro: 'Pausa obrigatória de 1 segundo embaixo no alongamento máximo para anular o efeito mola do tendão.'
+  },
+  abs_main: {
+    primarios: ['Reto abdominal', 'Oblíquos externos e internos'],
+    secundarios: ['Transverso do abdômen', 'Serrátil anterior'],
+    estabilizadores: ['Flexores do quadril (isométricos)', 'Eretores espinhais'],
+    movimentos: ['Flexão da coluna toracolombar (enrolamento das costelas até a pelve)'],
+    plano: 'Plano sagital • Eixo látero-lateral • Cadeia cinética aberta',
+    dicaOuro: 'Solte todo o ar na contração aproximando as costelas do púbis — não dobre apenas o quadril!'
+  }
+};
+
 export const GOAL_PHASES = [
   {
     id: 'lean_bulk',

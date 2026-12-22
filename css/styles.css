@@ -1104,3 +1104,148 @@ canvas {
   color: var(--text-muted);
 }
 
+/* ---------- Flagship 3D WebGL Viewport & Kinesiology Atlas ---------- */
+.card {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.stage-3d-shell {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #182338 0%, #0B0F18 65%, #07090F 100%);
+  border: 1px solid rgba(184, 255, 59, 0.24);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.7), 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+.stage-3d-shell.crimson-border {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: radial-gradient(circle at 50% 35%, #2A131C 0%, #10131D 62%, #080A10 100%);
+}
+
+.stage-3d-canvas {
+  width: 100%;
+  min-height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage-3d-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  background: rgba(8, 10, 15, 0.76);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.stage-3d-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(8, 10, 15, 0.85);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.stage-3d-btn-group {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.kin-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.kin-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--accent);
+  border-radius: 13px;
+  padding: 10px 11px;
+}
+
+.kin-card.full { grid-column: 1 / -1; }
+.kin-card.c-red { border-left-color: #EF4444; background: linear-gradient(135deg, rgba(239, 68, 68, 0.09), var(--bg-elev)); }
+.kin-card.c-orange { border-left-color: #F59E0B; background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), var(--bg-elev)); }
+.kin-card.c-green { border-left-color: #22C55E; background: linear-gradient(135deg, rgba(34, 197, 94, 0.08), var(--bg-elev)); }
+.kin-card.c-cyan { border-left-color: #38BDF8; background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), var(--bg-elev)); }
+.kin-card.c-purple { border-left-color: #A78BFA; background: linear-gradient(135deg, rgba(167, 139, 250, 0.08), var(--bg-elev)); }
+.kin-card.c-gold { border-left-color: #FBBF24; background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), var(--bg-elev)); }
+
+.kin-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kin-list {
+  margin: 0;
+  padding-left: 15px;
+  font-size: 12px;
+  color: #DCE4F0;
+}
+
+.kin-list li { margin-bottom: 3px; }
+
+/* ---------- Extrato Transparente (Prova Real dos Cálculos) ---------- */
+.math-proof {
+  background: #0D111A;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 13px;
+  padding: 11px 12px;
+  font-size: 11.5px;
+  margin-top: 10px;
+}
+
+.math-proof-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.math-proof-row strong { color: var(--text); }
+.math-proof-total {
+  border-top: 1px dashed var(--border-strong);
+  margin-top: 5px;
+  padding-top: 6px;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.ex-thumb-btn::after {
+  content: '3D ▶';
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #FF4D6D;
+  background: rgba(8, 10, 15, 0.85);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+

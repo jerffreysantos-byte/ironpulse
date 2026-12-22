@@ -1,10 +1,12 @@
 // ============================================================================
 // IRONPULSE — Motor de Cálculos (TMB/GET, Ciclagem, Progressão, Fadiga, Troca)
 // ============================================================================
-import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES } from './data.js';
+import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB } from './data.js';
 
 export function getExerciseById(id) {
-  return EXERCISES.find((e) => e.id === id) || EXERCISES[0];
+  const base = EXERCISES.find((e) => e.id === id) || EXERCISES[0];
+  const kin = KINESIOLOGY_BY_SUB[base.subMuscle] || KINESIOLOGY_BY_SUB.mid_chest;
+  return { ...base, kinesiology: kin };
 }
 
 export function getPhaseById(goalId) {
@@ -13,7 +15,17 @@ export function getPhaseById(goalId) {
   return GOAL_PHASES.find((g) => g.id === norm) || GOAL_PHASES[0];
 }
 
-// 1) Cálculo Biométrico Profissional (Katch-McArdle se informar BF%, senão Mifflin-St Jeor)
+export function getActivityById(actId, daysPerWeek = 5) {
+  if (actId) {
+    const found = ACTIVITY_LEVELS.find((a) => a.id === actId);
+    if (found) return found;
+  }
+  if (daysPerWeek <= 2) return ACTIVITY_LEVELS[1];
+  if (daysPerWeek <= 5) return ACTIVITY_LEVELS[2]; // Moderado 1.48 (realista!)
+  return ACTIVITY_LEVELS[3];
+}
+
+// 1) Cálculo Biométrico Profissional 100% Exato (Prova Real 4/4/9 bate no dígito!)
 export function calculateMetabolics(profile) {
   const age = Number(profile.age) || 28;
   const weight = Number(profile.weightKg) || 78;
@@ -38,14 +50,22 @@ export function calculateMetabolics(profile) {
     formulaUsed = 'Mifflin-St Jeor';
   }
 
-  const actMult = days <= 2 ? 1.375 : days <= 4 ? 1.50 : days <= 5 ? 1.58 : 1.68;
-  const tdee = Math.round(bmr * actMult);
+  const activity = getActivityById(profile.activityLevel, days);
+  const tdee = Math.round(bmr * activity.factor);
   const phase = getPhaseById(profile.goal);
 
-  const targetCalories = Math.max(1350, Math.round(tdee + phase.kcalDelta));
+  const rawTarget = Math.max(1350, Math.round(tdee + phase.kcalDelta));
+  // Proteína e Gordura baseadas no peso (ou massa magra em cutting extremo se quiser)
   const proteinG = Math.round(weight * phase.proteinPerKg);
   const fatG = Math.round(weight * phase.fatPerKg);
-  const carbsG = Math.max(70, Math.round((targetCalories - proteinG * 4 - fatG * 9) / 4));
+  const carbsG = Math.max(60, Math.round((rawTarget - proteinG * 4 - fatG * 9) / 4));
+
+  // PROVA REAL EXATA: targetCalories SEMPRE === P*4 + C*4 + G*9 (zero divergência!)
+  const kcalFromP = proteinG * 4;
+  const kcalFromC = carbsG * 4;
+  const kcalFromF = fatG * 9;
+  const targetCalories = kcalFromP + kcalFromC + kcalFromF;
+
   const waterMl = Math.round(weight * (phase.id === 'off_season' ? 45 : 40));
 
   const diffKg = Math.round((targetWeight - weight) * 10) / 10;
@@ -57,22 +77,27 @@ export function calculateMetabolics(profile) {
   return {
     bmr,
     tdee,
+    activity,
     formulaUsed,
     phase,
     bmi,
     bodyFatPct: bf,
     leanMassKg,
     fatMassKg,
+    baseTargetCalories: targetCalories,
     targetCalories,
     proteinG,
     carbsG,
     fatG,
+    kcalFromP,
+    kcalFromC,
+    kcalFromF,
     waterMl,
     etaWeeks
   };
 }
 
-// 2) Metas do Dia (com Ciclagem de Carboidratos + Bônus de Cardio Real)
+// 2) Metas do Dia (com Ciclagem de Carboidratos + Bônus de Cardio — 100% Reconciliado!)
 export function getDailyNutritionTargets(profile, dayMode = 'normal', cardioKcalToday = 0) {
   const base = calculateMetabolics(profile);
   let carbsG = base.carbsG;
@@ -81,31 +106,40 @@ export function getDailyNutritionTargets(profile, dayMode = 'normal', cardioKcal
 
   if (profile.carbCycling) {
     if (dayMode === 'heavy') {
-      carbsG = Math.round(base.carbsG * 1.15);
+      carbsG = Math.round(base.carbsG * 1.12);
       fatG = Math.round(base.fatG * 0.92);
     } else if (dayMode === 'rest') {
       carbsG = Math.round(base.carbsG * 0.85);
-      fatG = Math.round(base.fatG * 1.08);
+      fatG = Math.round(base.fatG * 1.06);
     }
   }
 
-  const cardioBonus = profile.syncCardioToDiet ? Math.round(cardioKcalToday) : 0;
-  // Bônus do cardio entra majoritariamente em carboidrato para sustentar recuperação
-  const extraCarbs = Math.round((cardioBonus * 0.75) / 4);
-  const extraFat = Math.round((cardioBonus * 0.25) / 9);
+  const afterCyclingKcal = proteinG * 4 + carbsG * 4 + fatG * 9;
+  const cyclingDeltaKcal = afterCyclingKcal - base.baseTargetCalories;
 
+  const cardioBonusRaw = profile.syncCardioToDiet ? Math.round(cardioKcalToday) : 0;
+  const extraCarbs = Math.round(cardioBonusRaw / 4); // Bônus 100% em carbo para reposição de glicogênio (exato!)
   const finalCarbs = carbsG + extraCarbs;
-  const finalFat = fatG + extraFat;
-  const targetCalories = proteinG * 4 + finalCarbs * 4 + finalFat * 9;
+  const finalFat = fatG;
+
+  const kcalFromP = proteinG * 4;
+  const kcalFromC = finalCarbs * 4;
+  const kcalFromF = finalFat * 9;
+  const targetCalories = kcalFromP + kcalFromC + kcalFromF;
+  const cardioBonusExact = extraCarbs * 4;
 
   return {
     ...base,
     dayMode,
-    cardioBonus,
+    cyclingDeltaKcal,
+    cardioBonus: cardioBonusExact,
     targetCalories,
     proteinG,
     carbsG: finalCarbs,
-    fatG: finalFat
+    fatG: finalFat,
+    kcalFromP,
+    kcalFromC,
+    kcalFromF
   };
 }
 
