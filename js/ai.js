@@ -1,25 +1,25 @@
 // ============================================================================
 // IRONPULSE — Módulo de IA (Análise de Prato por Foto / Texto via Gemini ou Local)
 // ============================================================================
-import { FOOD_DB } from './data.js?v=6';
+import { FOOD_DB } from './data.js?v=7';
 
 const SYNONYMS = [
-  { key: 'frango',     rx: /frango|peito|galinha|file de frango/i },
-  { key: 'arroz',      rx: /arroz/i },
-  { key: 'feijao',     rx: /feij[aã]o/i },
-  { key: 'patinho',    rx: /carne|patinho|bife|moida|mo[ií]da|alcatra|contra/i },
-  { key: 'ovo',        rx: /ovo|ovos|omelete/i },
+  { key: 'frango', rx: /frango|peito|galinha|file de frango/i },
+  { key: 'arroz', rx: /arroz/i },
+  { key: 'feijao', rx: /feij[aã]o/i },
+  { key: 'patinho', rx: /carne|patinho|bife|moida|mo[ií]da|alcatra|contra/i },
+  { key: 'ovo', rx: /ovo|ovos|omelete/i },
   { key: 'batatadoce', rx: /batata\s*doce|batata/i },
-  { key: 'macarrao',   rx: /macarr[aã]o|massa|espaguete/i },
-  { key: 'whey',       rx: /whey|shake|proteina|prote[ií]na/i },
-  { key: 'aveia',      rx: /aveia/i },
-  { key: 'banana',     rx: /banana/i },
-  { key: 'pao',        rx: /p[aã]o|torrada|sanduiche/i },
-  { key: 'tilapia',    rx: /til[aá]pia|peixe|salm[aã]o|atum/i },
-  { key: 'azeite',     rx: /azeite|[oó]leo/i },
-  { key: 'salada',     rx: /salada|legume|verdura|br[oó]colis|alface|tomate/i },
-  { key: 'iogurte',    rx: /iogurte/i },
-  { key: 'cuscuz',     rx: /cuscuz/i }
+  { key: 'macarrao', rx: /macarr[aã]o|massa|espaguete/i },
+  { key: 'whey', rx: /whey|shake|proteina|prote[ií]na/i },
+  { key: 'aveia', rx: /aveia/i },
+  { key: 'banana', rx: /banana/i },
+  { key: 'pao', rx: /p[aã]o|torrada|sanduiche/i },
+  { key: 'tilapia', rx: /til[aá]pia|peixe|salm[aã]o|atum/i },
+  { key: 'azeite', rx: /azeite|[oó]leo/i },
+  { key: 'salada', rx: /salada|legume|verdura|br[oó]colis|alface|tomate/i },
+  { key: 'iogurte', rx: /iogurte/i },
+  { key: 'cuscuz', rx: /cuscuz/i }
 ];
 
 export function calcItemMacros(food, grams) {

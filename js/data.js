@@ -656,22 +656,19 @@ export const SPLITS = {
       },
       {
         code: 'C',
-        title: 'Treino C — Pernas (4) • Posterior (2) • Panturrilha/Core (2)',
+        title: 'Treino C — Pernas Completo (5 Máquinas)',
         groups: [
-          { label: 'Pernas', count: 4, color: '#EF4444' },
-          { label: 'Posterior', count: 2, color: '#F59E0B' },
-          { label: 'Pant./Core', count: 2, color: '#22C55E' }
+          { label: 'Quadríceps', count: 3, color: '#EF4444' },
+          { label: 'Posterior', count: 1, color: '#F59E0B' },
+          { label: 'Panturrilha', count: 1, color: '#22C55E' }
         ],
         intensity: 'heavy',
         exercises: [
           'agachamento_livre',
           'leg_press_45',
           'cadeira_extensora',
-          'elevacao_pelvica',
-          'stiff_barra',
           'mesa_flexora',
-          'panturrilha_em_pe',
-          'abdominal_cabo_crunch'
+          'panturrilha_em_pe'
         ]
       }
     ]

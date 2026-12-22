@@ -1,7 +1,7 @@
 // ============================================================================
 // IRONPULSE — Persistência LocalStorage + Dados Iniciais Realistas (Demo MVP)
 // ============================================================================
-import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=6';
+import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=7';
 
 const STORAGE_KEY = 'ironpulse_mvp_state_v6';
 
@@ -292,6 +292,11 @@ export function loadState() {
       const seeded = buildSeedState();
       saveState(seeded);
       return seeded;
+    }
+    // Sincroniza Dia C (Pernas — 5 máquinas) se o usuário estiver com a ficha antiga aberta
+    if (parsed.activeWorkout.splitKey === 'ABC' && parsed.activeWorkout.dayIndex === 2 && parsed.activeWorkout.exercises.length !== 5) {
+      parsed.activeWorkout = createActiveSessionFromPlan(parsed, 'ABC', 2);
+      saveState(parsed);
     }
     return parsed;
   } catch {
