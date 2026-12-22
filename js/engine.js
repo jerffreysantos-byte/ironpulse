@@ -1,12 +1,21 @@
 // ============================================================================
 // IRONPULSE — Motor de Cálculos (TMB/GET, Ciclagem, Progressão, Fadiga, Troca)
 // ============================================================================
-import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB } from './data.js';
+import { EXERCISES, MUSCLES, SPLITS, CARDIO_MODALITIES, GOAL_PHASES, ACTIVITY_LEVELS, KINESIOLOGY_BY_SUB, EXERCISE_3D_MEDIA } from './data.js';
+
+export function getExercise3DMedia(ex) {
+  if (!ex) return EXERCISE_3D_MEDIA.chest;
+  if (ex.id === 'leg_press_45' || ex.id === 'cadeira_extensora') return EXERCISE_3D_MEDIA.quads_press;
+  if (ex.muscle === 'quads' || ex.muscle === 'calves') return EXERCISE_3D_MEDIA.quads_squat;
+  if (EXERCISE_3D_MEDIA[ex.muscle]) return EXERCISE_3D_MEDIA[ex.muscle];
+  return EXERCISE_3D_MEDIA.chest;
+}
 
 export function getExerciseById(id) {
   const base = EXERCISES.find((e) => e.id === id) || EXERCISES[0];
   const kin = KINESIOLOGY_BY_SUB[base.subMuscle] || KINESIOLOGY_BY_SUB.mid_chest;
-  return { ...base, kinesiology: kin };
+  const media3d = getExercise3DMedia(base);
+  return { ...base, kinesiology: kin, media3d };
 }
 
 export function getPhaseById(goalId) {

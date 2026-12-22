@@ -944,3 +944,107 @@ export const SET_TYPES = [
   { id: 'dropset',    label: 'Drop-set',   short: 'DR', badge: 'badge-red' },
   { id: 'rest_pause', label: 'Rest-Pause', short: 'RP', badge: 'badge-cyan' }
 ];
+
+// Biblioteca de Renderizações 3D Anatômicas HD + Pontos Interativos de Cinesiologia
+export const EXERCISE_3D_MEDIA = {
+  chest: {
+    image: './assets/3d/incline_press.jpg',
+    tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '1s', label: '3-1-1-1 (Controle Total)' },
+    breathing: 'Inspire na descida controlando o alongamento; expire forte ao empurrar.',
+    pins: [
+      { num: 1, x: 48, y: 39, color: '#EF4444', target: 'kin-1', title: 'Peitoral (Primário)' },
+      { num: 2, x: 39, y: 40, color: '#F59E0B', target: 'kin-2', title: 'Deltoide / Tríceps' },
+      { num: 3, x: 52, y: 49, color: '#22C55E', target: 'kin-3', title: 'Core & Escápulas' }
+    ]
+  },
+  back: {
+    image: './assets/3d/seated_row.jpg',
+    tempo: { ecc: '3s', pause: '0s', con: '1s', peak: '1s', label: '3-0-1-1 (Pico Escapular)' },
+    breathing: 'Expire ao puxar fechando as escápulas; inspire alongando a dorsal.',
+    pins: [
+      { num: 1, x: 38, y: 39, color: '#EF4444', target: 'kin-1', title: 'Dorsal & Romboides' },
+      { num: 2, x: 43, y: 36, color: '#F59E0B', target: 'kin-2', title: 'Bíceps & Delt. Post.' },
+      { num: 3, x: 35, y: 54, color: '#22C55E', target: 'kin-3', title: 'Coluna Neutra / Core' }
+    ]
+  },
+  shoulders: {
+    image: './assets/3d/lateral_raise.jpg',
+    tempo: { ecc: '3s', pause: '0s', con: '1s', peak: '1s', label: '3-0-1-1 (Tensão Contínua)' },
+    breathing: 'Expire ao elevar no plano escapular; inspire descendo em 3 segundos.',
+    pins: [
+      { num: 1, x: 44, y: 24, color: '#EF4444', target: 'kin-1', title: 'Deltoide Lateral/Ant.' },
+      { num: 2, x: 55, y: 23, color: '#F59E0B', target: 'kin-2', title: 'Supraespinhal / Trap.' },
+      { num: 3, x: 50, y: 42, color: '#22C55E', target: 'kin-3', title: 'Core Estabilizado' }
+    ]
+  },
+  biceps: {
+    image: './assets/3d/bicep_curl.jpg',
+    tempo: { ecc: '3s', pause: '0s', con: '1s', peak: '1s', label: '3-0-1-1 (Sem Roubo)' },
+    breathing: 'Expire flexionando os cotovelos; inspire alongando até quase estender.',
+    pins: [
+      { num: 1, x: 44, y: 31, color: '#EF4444', target: 'kin-1', title: 'Bíceps Braquial' },
+      { num: 2, x: 44, y: 39, color: '#F59E0B', target: 'kin-2', title: 'Braquiorradial' },
+      { num: 3, x: 50, y: 44, color: '#22C55E', target: 'kin-3', title: 'Tronco & Cotovelos Fixos' }
+    ]
+  },
+  triceps: {
+    image: './assets/3d/triceps_pushdown.jpg',
+    tempo: { ecc: '2s', pause: '0s', con: '1s', peak: '1s', label: '2-0-1-1 (Extensão Máx.)' },
+    breathing: 'Expire na extensão completa travando o tríceps; inspire no retorno.',
+    pins: [
+      { num: 1, x: 48, y: 35, color: '#EF4444', target: 'kin-1', title: 'Tríceps Braquial' },
+      { num: 2, x: 50, y: 46, color: '#F59E0B', target: 'kin-2', title: 'Antebraço / Ancôneo' },
+      { num: 3, x: 42, y: 38, color: '#22C55E', target: 'kin-3', title: 'Dorsal & Core Fixos' }
+    ]
+  },
+  quads_squat: {
+    image: './assets/3d/barbell_squat.jpg',
+    tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '0s', label: '3-1-1-0 (Força & Profund.)' },
+    breathing: 'Inspire fundo travando o abdômen (bracing) antes de descer; expire ao subir.',
+    pins: [
+      { num: 1, x: 41, y: 63, color: '#EF4444', target: 'kin-1', title: 'Quadríceps (Primário)' },
+      { num: 2, x: 56, y: 74, color: '#F59E0B', target: 'kin-2', title: 'Panturrilha / Estab.' },
+      { num: 3, x: 49, y: 42, color: '#22C55E', target: 'kin-3', title: 'Bracing Abdominal' }
+    ]
+  },
+  quads_press: {
+    image: './assets/3d/leg_press.jpg',
+    tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '0s', label: '3-1-1-0 (Sem Travar Joelho)' },
+    breathing: 'Inspire na descida mantendo a lombar colada; expire empurrando a plataforma.',
+    pins: [
+      { num: 1, x: 55, y: 46, color: '#EF4444', target: 'kin-1', title: 'Quadríceps & Glúteos' },
+      { num: 2, x: 48, y: 35, color: '#F59E0B', target: 'kin-2', title: 'Posterior / Sóleo' },
+      { num: 3, x: 58, y: 68, color: '#22C55E', target: 'kin-3', title: 'Lombar Fixa no Banco' }
+    ]
+  },
+  hamstrings: {
+    image: './assets/3d/stiff_rdl.jpg',
+    tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '1s', label: '3-1-1-1 (Dobradiça Pélvica)' },
+    breathing: 'Inspire levando o quadril para trás; expire estendendo o quadril com força.',
+    pins: [
+      { num: 1, x: 49, y: 55, color: '#EF4444', target: 'kin-1', title: 'Isquiotibiais & Glúteo' },
+      { num: 2, x: 46, y: 33, color: '#F59E0B', target: 'kin-2', title: 'Eretores da Espinha' },
+      { num: 3, x: 52, y: 72, color: '#22C55E', target: 'kin-3', title: 'Joelhos Semiflexionados' }
+    ]
+  },
+  glutes: {
+    image: './assets/3d/hip_thrust.jpg',
+    tempo: { ecc: '2s', pause: '0s', con: '1s', peak: '2s', label: '2-0-1-2 (Pico 2s no Topo)' },
+    breathing: 'Expire elevando o quadril e esmagando o glúteo 2s; inspire descendo.',
+    pins: [
+      { num: 1, x: 52, y: 50, color: '#EF4444', target: 'kin-1', title: 'Glúteo Máximo' },
+      { num: 2, x: 43, y: 45, color: '#F59E0B', target: 'kin-2', title: 'Quadríceps & Posterior' },
+      { num: 3, x: 57, y: 34, color: '#22C55E', target: 'kin-3', title: 'Costelas Fechadas / Core' }
+    ]
+  },
+  abs: {
+    image: './assets/3d/ab_crunch.jpg',
+    tempo: { ecc: '2s', pause: '0s', con: '1s', peak: '1s', label: '2-0-1-1 (Flexão Torácica)' },
+    breathing: 'Solte TODO o ar ao enrolar as costelas para o púbis; inspire ao retornar.',
+    pins: [
+      { num: 1, x: 50, y: 51, color: '#EF4444', target: 'kin-1', title: 'Reto Abdominal & Oblíq.' },
+      { num: 2, x: 45, y: 44, color: '#F59E0B', target: 'kin-2', title: 'Serrátil & Transverso' },
+      { num: 3, x: 49, y: 63, color: '#22C55E', target: 'kin-3', title: 'Quadril Imóvel' }
+    ]
+  }
+};

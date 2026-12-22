@@ -932,6 +932,7 @@ canvas {
 .toast.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -8px); }
 
 /* ---------- Utility ---------- */
+.hidden { display: none !important; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .row-gap { display: flex; align-items: center; gap: 8px; }
 .mt-8 { margin-top: 8px; }
@@ -1247,5 +1248,418 @@ canvas {
   padding: 1px 5px;
   border-radius: 5px;
 }
+
+/* ============================================================================
+   V4 FLAGSHIP — 3D ANATOMICAL CGI HERO, CALLOUT PINS & VISUAL ATLAS
+   ============================================================================ */
+@keyframes studioBreath {
+  0%, 100% { transform: scale(1.01); }
+  50%      { transform: scale(1.055); }
+}
+
+@keyframes pinPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.72); }
+  70%  { box-shadow: 0 0 0 11px rgba(239, 68, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+@keyframes cardFlash {
+  0%   { box-shadow: 0 0 0 0 rgba(184, 255, 59, 0.65); }
+  50%  { box-shadow: 0 0 0 4px rgba(184, 255, 59, 0.55); }
+  100% { box-shadow: 0 0 0 0 rgba(184, 255, 59, 0); }
+}
+
+/* Dashboard 3D Visual Carousel */
+.dash-3d-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  margin: 0 -2px 12px;
+  scrollbar-width: none;
+}
+.dash-3d-strip::-webkit-scrollbar { display: none; }
+
+.dash-3d-tile {
+  position: relative;
+  flex: 0 0 154px;
+  height: 98px;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: #090C12;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+.dash-3d-tile:active { transform: scale(0.96); }
+.dash-3d-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dash-3d-tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8,10,15,0.18) 0%, rgba(8,10,15,0.1) 45%, rgba(8,10,15,0.92) 100%);
+  pointer-events: none;
+}
+.dash-3d-tile-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 800;
+  color: #FCA5A5;
+  background: rgba(127, 29, 29, 0.85);
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  padding: 2px 6px;
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+.dash-3d-tile-name {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 800;
+  color: #F8FAFC;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Full-Bleed Cinema 3D Anatomical Exercise Hero (Workout Tab) */
+.ex-3d-hero {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  background: #080A10;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), inset 0 0 28px rgba(239, 68, 68, 0.1);
+}
+
+.ex-3d-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  animation: studioBreath 7.5s ease-in-out infinite;
+}
+
+.ex-3d-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 10, 15, 0.62) 0%,
+    rgba(8, 10, 15, 0.04) 36%,
+    rgba(8, 10, 15, 0.16) 62%,
+    rgba(8, 10, 15, 0.94) 100%
+  );
+  pointer-events: none;
+}
+
+.ex-3d-top {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  right: 9px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.ex-3d-focus-pill {
+  font-size: 10px;
+  font-weight: 800;
+  color: #FECACA;
+  background: rgba(153, 27, 27, 0.85);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  padding: 4px 9px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  max-width: 65%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ex-3d-cta-pill {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  background: rgba(10, 14, 22, 0.85);
+  border: 1px solid rgba(184, 255, 59, 0.5);
+  padding: 4px 9px;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+
+.ex-3d-bottom {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 9px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ex-3d-title {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  line-height: 1.2;
+}
+
+.ex-3d-subrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #CBD5E1;
+  font-weight: 600;
+}
+
+/* Interactive Pulsing Callout Pins over 3D Anatomical Renders */
+.anat-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #FFFFFF;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+  animation: pinPulse 2.4s infinite;
+  transition: transform 0.15s ease;
+}
+
+.anat-pin:hover, .anat-pin.active {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+
+.anat-pin.mini {
+  width: 20px;
+  height: 20px;
+  font-size: 9.5px;
+  border-width: 1.5px;
+  pointer-events: none;
+}
+
+.anat-pin-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 5;
+  background: rgba(8, 10, 15, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
+  color: #F8FAFC;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline Execution & Biomechanics Card right inside Workout Card */
+.ex-inline-guide {
+  background: linear-gradient(160deg, #111622 0%, #0D111A 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 13px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ex-inline-gold {
+  background: rgba(251, 191, 36, 0.1);
+  border-left: 3px solid #FBBF24;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 11.5px;
+  color: #FEF3C7;
+  line-height: 1.35;
+}
+
+.ex-inline-steps {
+  margin: 0;
+  padding-left: 17px;
+  font-size: 12px;
+  color: #DCE4F0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ex-inline-mistake {
+  font-size: 11.5px;
+  color: #FCA5A5;
+  background: rgba(239, 68, 68, 0.09);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+
+.ex-inline-actions {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Atlas 3D Modal Stage & Tempo Bar */
+.atlas-hd-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #07090F;
+  border: 1px solid rgba(239, 68, 68, 0.48);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+}
+
+.atlas-hd-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tempo-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.tempo-cell {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 4px;
+  text-align: center;
+}
+
+.tempo-cell strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.tempo-cell span {
+  display: block;
+  font-size: 9.5px;
+  color: var(--text-dim);
+  margin-top: 1px;
+}
+
+.breath-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 11.5px;
+  color: #BAE6FD;
+}
+
+.kin-card.flash {
+  animation: cardFlash 0.9s ease;
+  border-color: var(--accent);
+}
+
+/* 3D Exercise Library Gallery Grid */
+.lib3d-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.lib3d-card {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #0D111A;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.13s ease, border-color 0.15s ease;
+}
+
+.lib3d-card:active { transform: scale(0.97); }
+.lib3d-card:hover { border-color: rgba(239, 68, 68, 0.55); }
+
+.lib3d-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: #07090F;
+}
+
+.lib3d-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lib3d-body {
+  padding: 8px 9px 10px;
+}
+
+.lib3d-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.lib3d-sub {
+  font-size: 10px;
+  color: #FCA5A5;
+  margin-top: 3px;
+  font-weight: 600;
+}
+
 
 

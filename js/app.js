@@ -220,16 +220,29 @@ function renderDashboard() {
       </div>
     </section>
 
-    <!-- Card Hero: Treino do Dia -->
+    <!-- Card Hero: Treino do Dia + Prévia 3D Anatômica -->
     <section class="card card-hero">
       <div class="card-header">
         <span class="badge badge-lime">TREINO DE HOJE • ${esc(aw.splitKey)}</span>
-        <span class="card-subtitle">${aw.exercises.length} exerc. • ~${state.profile.maxMinutes} min</span>
+        <button class="btn btn-secondary btn-xs" data-open-library-3d="all">🧬 Atlas 3D</button>
       </div>
-      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px">${esc(aw.title)}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px">
-        ${targetMuscles.map((m) => `<span class="badge badge-slate">${esc(m)}</span>`).join('')}
+      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;margin-bottom:4px">${esc(aw.title)}</div>
+      <div class="card-subtitle" style="margin-bottom:10px">${aw.exercises.length} exercícios • ~${state.profile.maxMinutes} min • Toque na imagem 3D para cinesiologia</div>
+
+      <!-- Carrossel Visual 3D dos Exercícios de Hoje -->
+      <div class="dash-3d-strip">
+        ${aw.exercises.map((item) => {
+          const ex = getExerciseById(item.exerciseId);
+          return `
+            <button class="dash-3d-tile" data-ex-guide="${ex.id}" title="Abrir Atlas 3D de ${esc(ex.name)}">
+              <img src="${ex.media3d.image}" alt="${esc(ex.name)}" loading="lazy" />
+              <span class="dash-3d-tile-tag">🔴 ${esc(MUSCLES[ex.muscle]?.label.split('/')[0].trim() || '3D')}</span>
+              <span class="dash-3d-tile-name">${esc(ex.name)}</span>
+            </button>
+          `;
+        }).join('')}
       </div>
+
       ${doneWorkingSets > 0 ? `
         <div class="row-between text-dim" style="margin-bottom:6px">
           <span>Progresso atual</span>
@@ -361,13 +374,16 @@ function renderWorkout() {
   const totalCount = aw.exercises.reduce((a, ex) => a + ex.sets.filter((s) => s.setType !== 'warmup').length, 0);
 
   return `
-    <!-- Seletor de Ficha (ABC, ABCD, ABCDE, Upper/Lower, Full Body) -->
+    <!-- Seletor de Ficha (ABC, ABCD, ABCDE, Upper/Lower, Full Body) + Biblioteca 3D -->
     <div class="card" style="padding:12px 14px">
       <div class="row-between" style="margin-bottom:8px">
         <span class="card-title">📋 Divisão Automática</span>
-        <select class="select" id="selSplit" style="width:auto;min-height:34px;padding:4px 10px;font-size:12px">
-          ${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${k === aw.splitKey ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
-        </select>
+        <div class="row-gap">
+          <button class="btn btn-secondary btn-xs" data-open-library-3d="all">🧬 Atlas 3D</button>
+          <select class="select" id="selSplit" style="width:auto;min-height:32px;padding:3px 8px;font-size:11.5px">
+            ${Object.entries(SPLITS).map(([k, v]) => `<option value="${k}" ${k === aw.splitKey ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}
+          </select>
+        </div>
       </div>
       <div class="split-chips">
         ${split.days.map((d, idx) => `
@@ -394,31 +410,55 @@ function renderWorkout() {
       </div>
     </div>
 
-    <!-- Lista de Exercícios (Modo Uma Mão) -->
+    <!-- Lista de Exercícios (Modo Uma Mão + Visual 3D Anatômico HD + Explicação Completa) -->
     ${aw.exercises.map((item, exIdx) => {
       const ex = getExerciseById(item.exerciseId);
+      const k = ex.kinesiology;
+      const m3d = ex.media3d;
       const prog = getProgressionSuggestion(ex.id, state.workoutHistory);
       let workIdx = 0;
 
       return `
         <article class="exercise-card ${item.sets.some((s) => !s.done) ? 'active-ex' : ''}">
-          <div class="ex-head-with-thumb">
-            <button class="ex-thumb-btn" title="Ver execução em movimento em tela grande" data-ex-guide="${ex.id}">
-              ${renderExerciseAnimation(ex.id, { size: 'thumb', speed: 1 })}
-            </button>
-            <div class="ex-head">
-              <div>
-                <div class="ex-name">${exIdx + 1}. ${esc(ex.name)}</div>
-                <div class="ex-meta">
-                  <span class="badge badge-slate">${esc(ex.subLabel)}</span>
-                  <span>• ${esc(ex.equipment)}</span>
-                  ${item.isPriority ? '<span class="badge badge-lime">★ Prioritário</span>' : ''}
-                </div>
+          <!-- Hero 3D Anatômico Full-Width (Estilo Atlas Cinesiológico) -->
+          <div class="ex-3d-hero" data-ex-guide="${ex.id}" role="button" tabindex="0" aria-label="Abrir Atlas 3D de ${esc(ex.name)}">
+            <img class="ex-3d-img" src="${m3d.image}" alt="${esc(ex.name)} em 3D anatômico" loading="lazy" />
+            <div class="ex-3d-vignette"></div>
+
+            <!-- Pontos Anatômicos 1-2-3 sobre os Músculos Ativados -->
+            ${m3d.pins.map((p) => `
+              <span class="anat-pin mini" style="left:${p.x}%;top:${p.y}%;background:${p.color}">${p.num}</span>
+            `).join('')}
+
+            <div class="ex-3d-top">
+              <span class="ex-3d-focus-pill">🔴 ${esc(ex.subLabel)}</span>
+              <span class="ex-3d-cta-pill">🧬 Atlas 3D + 360° ↗</span>
+            </div>
+
+            <div class="ex-3d-bottom">
+              <div class="ex-3d-title">${exIdx + 1}. ${esc(ex.name)}</div>
+              <div class="ex-3d-subrow">
+                <span>🏋️ ${esc(ex.equipment)}</span>
+                <span>• ⏱️ Cadência ${esc(m3d.tempo.label.split(' ')[0])}</span>
+                ${item.isPriority ? '<span class="badge badge-lime" style="padding:2px 7px;font-size:9.5px">★ Prioritário</span>' : ''}
               </div>
-              <div class="ex-actions">
-                <button class="icon-btn" title="Guia & Execução HD" data-ex-guide="${ex.id}">ℹ️</button>
-                <button class="icon-btn accent-ring" title="Aparelho ocupado — Trocar exercício" data-ex-swap="${exIdx}">🔄</button>
-              </div>
+            </div>
+          </div>
+
+          <!-- Guia Rápido de Execução & Biomecânica direto no Card -->
+          <div class="ex-inline-guide">
+            <div class="ex-inline-gold">
+              <strong>⭐ Dica de Ouro:</strong> ${esc(k.dicaOuro)}
+            </div>
+            <ol class="ex-inline-steps">
+              ${ex.steps.map((st) => `<li>${esc(st)}</li>`).join('')}
+            </ol>
+            <div class="ex-inline-mistake">
+              <strong>✕ Evite:</strong> ${esc(ex.mistakes[0])}
+            </div>
+            <div class="ex-inline-actions">
+              <button class="btn btn-secondary btn-sm" data-ex-guide="${ex.id}">🧬 Cinesiologia 3D (7 Blocos)</button>
+              <button class="btn btn-ghost btn-sm" style="border-color:rgba(184,255,59,0.4);color:var(--accent)" data-ex-swap="${exIdx}">🔄 Aparelho Ocupado</button>
             </div>
           </div>
 
@@ -820,36 +860,66 @@ function openSwapSheet(exIdx) {
   `);
 }
 
-function openExerciseGuideSheet(exerciseId, speed = 1) {
+function openExerciseGuideSheet(exerciseId, speed = 1, activeTab = 'hd') {
   const ex = getExerciseById(exerciseId);
   const k = ex.kinesiology;
-  guidePlayerState = { exerciseId: ex.id, speed, viewer: null };
+  const m3d = ex.media3d;
+  disposeViewer3D('guide3DStage');
+  guidePlayerState = { exerciseId: ex.id, speed, viewer: null, tab: activeTab };
 
   openSheet(`
     <div class="card-header">
       <div>
-        <div class="card-title">🎬 ${esc(ex.name)}</div>
-        <div class="card-subtitle">Cinesiologia 3D • ${esc(ex.subLabel)} • ${esc(ex.equipment)}</div>
+        <div class="card-title">🧬 ${esc(ex.name)}</div>
+        <div class="card-subtitle">Atlas Cinesiológico 3D • ${esc(ex.subLabel)} • ${esc(ex.equipment)}</div>
       </div>
       <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
     </div>
 
-    <!-- Simulador 3D Interativo (Arraste 360° — Vermelho=Primário, Laranja=Secundário, Verde=Estabilizador) -->
-    <div class="stage-3d-shell crimson-border">
-      <span class="stage-3d-badge">🎬 3D em Movimento • Arraste 360°</span>
-      <div class="stage-3d-canvas" id="guide3DStage" style="height:265px"></div>
-      <div class="stage-3d-controls">
-        <div class="stage-3d-btn-group">
-          <button class="btn btn-secondary btn-xs" data-cam3d="guide:front">Frente</button>
-          <button class="btn btn-secondary btn-xs" data-cam3d="guide:side">Perfil</button>
-          <button class="btn btn-secondary btn-xs" data-cam3d="guide:back">Costas</button>
-          <button class="btn btn-secondary btn-xs" data-cam3d="guide:spin">360°</button>
+    <!-- Seletor de Modo 3D: Ilustração 3D Anatômica HD vs Modelo 360° em Movimento -->
+    <div class="seg-control" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
+      <button class="seg-btn ${activeTab === 'hd' ? 'active' : ''}" data-guide-tab="hd">🖼️ 3D Anatômico HD</button>
+      <button class="seg-btn ${activeTab === '360' ? 'active' : ''}" data-guide-tab="360">🔄 Modelo 3D 360°</button>
+    </div>
+
+    <!-- Aba 1: Render 3D Anatômico HD com Pontos Interativos 1-2-3 -->
+    <div id="guidePaneHD" class="${activeTab === 'hd' ? '' : 'hidden'}">
+      <div class="atlas-hd-stage">
+        <img src="${m3d.image}" alt="${esc(ex.name)} em 3D anatômico" />
+        ${m3d.pins.map((p, idx) => `
+          <button
+            type="button"
+            class="anat-pin ${idx === 0 ? 'active' : ''}"
+            style="left:${p.x}%;top:${p.y}%;background:${p.color}"
+            data-atlas-pin="${p.target}"
+            data-pin-label="${p.num} • ${esc(p.title)}"
+            title="${esc(p.title)}"
+          >${p.num}</button>
+        `).join('')}
+        <div class="anat-pin-tooltip" id="atlasPinTooltip">
+          👆 Toque nos pontos 1, 2 ou 3 • ${esc(m3d.pins[0].num)} • ${esc(m3d.pins[0].title)}
         </div>
-        <div class="stage-3d-btn-group">
-          <button class="btn btn-secondary btn-xs" data-anim-speed="0.5">0.5×</button>
-          <button class="btn btn-primary btn-xs" data-anim-speed="1">1×</button>
-          <button class="btn btn-secondary btn-xs" data-anim-speed="1.5">1.5×</button>
-          <button class="btn btn-ghost btn-xs" id="btnPause3D">⏯</button>
+      </div>
+    </div>
+
+    <!-- Aba 2: Simulador 3D WebGL 360° em Movimento -->
+    <div id="guidePane360" class="${activeTab === '360' ? '' : 'hidden'}">
+      <div class="stage-3d-shell crimson-border">
+        <span class="stage-3d-badge">🎬 3D em Movimento • Arraste 360°</span>
+        <div class="stage-3d-canvas" id="guide3DStage" style="height:265px"></div>
+        <div class="stage-3d-controls">
+          <div class="stage-3d-btn-group">
+            <button class="btn btn-secondary btn-xs" data-cam3d="guide:front">Frente</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="guide:side">Perfil</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="guide:back">Costas</button>
+            <button class="btn btn-secondary btn-xs" data-cam3d="guide:spin">360°</button>
+          </div>
+          <div class="stage-3d-btn-group">
+            <button class="btn btn-secondary btn-xs" data-anim-speed="0.5">0.5×</button>
+            <button class="btn btn-primary btn-xs" data-anim-speed="1">1×</button>
+            <button class="btn btn-secondary btn-xs" data-anim-speed="1.5">1.5×</button>
+            <button class="btn btn-ghost btn-xs" id="btnPause3D">⏯</button>
+          </div>
         </div>
       </div>
     </div>
@@ -860,51 +930,104 @@ function openExerciseGuideSheet(exerciseId, speed = 1) {
       <span><i class="dot" style="background:#22C55E"></i>3. Estabilizadores</span>
     </div>
 
+    <!-- Cadência (Tempo) & Respiração Correta -->
+    <div class="tempo-bar">
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.ecc)}</strong><span>⬇️ Excêntrica</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.pause)}</strong><span>⏸️ Pausa</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.con)}</strong><span>⬆️ Concêntrica</span></div>
+      <div class="tempo-cell"><strong>${esc(m3d.tempo.peak)}</strong><span>💥 Pico</span></div>
+    </div>
+    <div class="breath-box">
+      <strong>🫁 Respiração:</strong> ${esc(m3d.breathing)}
+    </div>
+
     <!-- Mapa Mental de Cinesiologia Completo (7 Blocos Profissionais) -->
     <div class="kin-grid">
-      <div class="kin-card c-red">
+      <div class="kin-card c-red" id="kin-1">
         <div class="kin-title" style="color:#F87171">1 • Músculos Primários</div>
         <ul class="kin-list">${k.primarios.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
       </div>
-      <div class="kin-card c-orange">
+      <div class="kin-card c-orange" id="kin-2">
         <div class="kin-title" style="color:#FBBF24">2 • Secundários</div>
         <ul class="kin-list">${k.secundarios.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
       </div>
-      <div class="kin-card c-green">
+      <div class="kin-card c-green" id="kin-3">
         <div class="kin-title" style="color:#4ADE80">3 • Estabilizadores</div>
         <ul class="kin-list">${k.estabilizadores.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
       </div>
-      <div class="kin-card c-cyan">
+      <div class="kin-card c-cyan" id="kin-4">
         <div class="kin-title" style="color:#38BDF8">4 • Movimento Articular</div>
         <ul class="kin-list">${k.movimentos.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
       </div>
-      <div class="kin-card c-purple full">
+      <div class="kin-card c-purple full" id="kin-5">
         <div class="kin-title" style="color:#C4B5FD">5 • Plano Anatômico & Cadeia</div>
         <div style="font-size:12px;color:#DCE4F0">${esc(k.plano)}</div>
       </div>
-      <div class="kin-card c-green full">
-        <div class="kin-title" style="color:#4ADE80">6 • Execução Correta & Postura</div>
+      <div class="kin-card c-green full" id="kin-6">
+        <div class="kin-title" style="color:#4ADE80">6 • Execução Passo a Passo & Postura</div>
         <ol class="kin-list">${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-        <ul class="kin-list" style="margin-top:6px;color:#94A3B8">${ex.posture.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
+        <ul class="kin-list" style="margin-top:6px;color:#94A3B8">${ex.posture.map((s) => `<li>✓ ${esc(s)}</li>`).join('')}</ul>
       </div>
       <div class="kin-card c-gold full">
-        <div class="kin-title" style="color:#FCD34D">⭐ Dica de Ouro</div>
+        <div class="kin-title" style="color:#FCD34D">⭐ Dica de Ouro do Treinador</div>
         <div style="font-size:12.5px;color:#FEF3C7;font-weight:600">${esc(k.dicaOuro)}</div>
       </div>
-      <div class="kin-card c-red full">
+      <div class="kin-card c-red full" id="kin-7">
         <div class="kin-title" style="color:#FCA5A5">7 • Erros Comuns a Evitar</div>
         <ul class="kin-list" style="color:#FECACA">${ex.mistakes.map((s) => `<li>✕ ${esc(s)}</li>`).join('')}</ul>
       </div>
     </div>
   `);
 
-  mountViewer3D('guide3DStage', {
-    mode: 'exercise',
-    exercise: ex,
-    height: 265,
-    speed,
-    autoRotate: false
-  }).then((v) => { guidePlayerState.viewer = v; });
+  if (activeTab === '360') {
+    mountViewer3D('guide3DStage', {
+      mode: 'exercise',
+      exercise: ex,
+      height: 265,
+      speed,
+      autoRotate: false
+    }).then((v) => { guidePlayerState.viewer = v; });
+  }
+}
+
+function openLibrary3DSheet(muscleFilter = 'all') {
+  const list = muscleFilter === 'all'
+    ? EXERCISES
+    : EXERCISES.filter((e) => e.muscle === muscleFilter);
+
+  openSheet(`
+    <div class="card-header">
+      <div>
+        <div class="card-title">🧬 Biblioteca 3D de Cinesiologia</div>
+        <div class="card-subtitle">${list.length} exercícios com ilustração 3D anatômica e mapa de 7 blocos</div>
+      </div>
+      <button class="btn btn-ghost btn-xs" data-close-sheet>Fechar</button>
+    </div>
+
+    <div class="split-chips">
+      <button class="chip ${muscleFilter === 'all' ? 'active' : ''}" data-lib-filter="all">Todos (${EXERCISES.length})</button>
+      ${Object.values(MUSCLES).map((m) => `
+        <button class="chip ${muscleFilter === m.id ? 'active' : ''}" data-lib-filter="${m.id}">${esc(m.label.split('/')[0].trim())}</button>
+      `).join('')}
+    </div>
+
+    <div class="lib3d-grid">
+      ${list.map((base) => {
+        const ex = getExerciseById(base.id);
+        return `
+          <button class="lib3d-card" data-ex-guide="${ex.id}">
+            <div class="lib3d-thumb">
+              <img src="${ex.media3d.image}" alt="${esc(ex.name)}" loading="lazy" />
+            </div>
+            <div class="lib3d-body">
+              <div class="lib3d-name">${esc(ex.name)}</div>
+              <div class="lib3d-sub">🔴 ${esc(ex.subLabel)}</div>
+            </div>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `);
 }
 
 function openPhotoAISheet() {
@@ -1491,10 +1614,59 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Guia do Exercício
+  // Guia do Exercício (Atlas 3D)
   const guideBtn = t.closest('[data-ex-guide]');
   if (guideBtn) {
     openExerciseGuideSheet(guideBtn.dataset.exGuide);
+    return;
+  }
+
+  // Biblioteca 3D Completa & Filtros por Músculo
+  const libBtn = t.closest('[data-open-library-3d]');
+  if (libBtn) {
+    openLibrary3DSheet(libBtn.dataset.openLibrary3d || 'all');
+    return;
+  }
+  const libFilterBtn = t.closest('[data-lib-filter]');
+  if (libFilterBtn) {
+    openLibrary3DSheet(libFilterBtn.dataset.libFilter);
+    return;
+  }
+
+  // Alternar entre 3D Anatômico HD e Modelo 3D 360° dentro do Atlas
+  const guideTabBtn = t.closest('[data-guide-tab]');
+  if (guideTabBtn && guidePlayerState.exerciseId) {
+    const tab = guideTabBtn.dataset.guideTab;
+    guidePlayerState.tab = tab;
+    $$('[data-guide-tab]').forEach((b) => b.classList.toggle('active', b.dataset.guideTab === tab));
+    $('#guidePaneHD')?.classList.toggle('hidden', tab !== 'hd');
+    $('#guidePane360')?.classList.toggle('hidden', tab !== '360');
+    if (tab === '360' && !guidePlayerState.viewer) {
+      const ex = getExerciseById(guidePlayerState.exerciseId);
+      mountViewer3D('guide3DStage', {
+        mode: 'exercise',
+        exercise: ex,
+        height: 265,
+        speed: guidePlayerState.speed,
+        autoRotate: false
+      }).then((v) => { guidePlayerState.viewer = v; });
+    }
+    return;
+  }
+
+  // Pontos Interativos 1-2-3 sobre a Imagem 3D Anatômica
+  const pinBtn = t.closest('[data-atlas-pin]');
+  if (pinBtn) {
+    $$('[data-atlas-pin]').forEach((b) => b.classList.toggle('active', b === pinBtn));
+    const tip = $('#atlasPinTooltip');
+    if (tip) tip.textContent = `🎯 ${pinBtn.dataset.pinLabel}`;
+    const card = $(`#${pinBtn.dataset.atlasPin}`);
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      card.classList.remove('flash');
+      void card.offsetWidth;
+      card.classList.add('flash');
+    }
     return;
   }
 
@@ -1839,7 +2011,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=4').then((reg) => reg.update()).catch(() => {});
 }
 
 // ---------- Boot ----------
