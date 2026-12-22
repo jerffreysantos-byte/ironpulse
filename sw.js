@@ -1,19 +1,19 @@
-const CACHE_NAME = 'ironpulse-v4';
+const CACHE_NAME = 'ironpulse-v5';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/styles.css?v=4',
-  './js/data.js',
-  './js/engine.js',
-  './js/animations.js',
-  './js/viewer3d.js',
-  './js/body-svg.js',
-  './js/charts.js',
-  './js/audio.js',
-  './js/ai.js',
-  './js/store.js',
-  './js/app.js?v=4',
+  './css/styles.css?v=5',
+  './js/data.js?v=5',
+  './js/engine.js?v=5',
+  './js/animations.js?v=5',
+  './js/viewer3d.js?v=5',
+  './js/body-svg.js?v=5',
+  './js/charts.js?v=5',
+  './js/audio.js?v=5',
+  './js/ai.js?v=5',
+  './js/store.js?v=5',
+  './js/app.js?v=5',
   './assets/3d/incline_press.jpg',
   './assets/3d/seated_row.jpg',
   './assets/3d/lateral_raise.jpg',
@@ -40,13 +40,11 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Network-first para garantir atualizações instantâneas; fallback offline via cache
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
 
-  // Imagens 3D estáticas: cache-first com refresh em segundo plano (carregamento instantâneo)
   if (url.pathname.includes('/assets/3d/')) {
     e.respondWith(
       caches.match(e.request).then((cached) => {
@@ -63,7 +61,6 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // HTML, CSS, JS: network-first para sempre entregar a versão mais nova
   e.respondWith(
     fetch(e.request).then((res) => {
       if (res && res.status === 200) {

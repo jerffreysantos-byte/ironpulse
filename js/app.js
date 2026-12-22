@@ -3,24 +3,39 @@
 // ============================================================================
 import {
   EXERCISES, MUSCLES, SPLITS, FOOD_DB, FAVORITE_MEALS, CARDIO_MODALITIES, SET_TYPES, GOAL_PHASES, ACTIVITY_LEVELS
-} from './data.js';
+} from './data.js?v=5';
 import {
   getExerciseById, getPhaseById, calculateMetabolics, getDailyNutritionTargets,
   getSmartSwaps, getProgressionSuggestion, computeMuscleRecovery,
   getMuscleBalanceAlerts, getExerciseStats, calculateCardioMetrics
-} from './engine.js';
-import { renderExerciseAnimation } from './animations.js';
-import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js';
-import { renderBodyMapSVG } from './body-svg.js';
-import { drawRadarChart, drawProgressionChart } from './charts.js';
+} from './engine.js?v=5';
+import { renderExerciseAnimation } from './animations.js?v=5';
+import { mountViewer3D, disposeViewer3D, disposeAllViewers3D } from './viewer3d.js?v=5';
+import { renderBodyMapSVG } from './body-svg.js?v=5';
+import { drawRadarChart, drawProgressionChart } from './charts.js?v=5';
 import {
   playTickBeep, playRestFinishedAlert, requestNotificationPermission,
   acquireWakeLock, releaseWakeLock
-} from './audio.js';
-import { analyzeMealWithAI, calcItemMacros } from './ai.js';
+} from './audio.js?v=5';
+import { analyzeMealWithAI, calcItemMacros } from './ai.js?v=5';
 import {
   loadState, saveState, todayISO, createActiveSessionFromPlan, resetDemoState
-} from './store.js';
+} from './store.js?v=5';
+
+const FALLBACK_MEDIA_3D = {
+  image: './assets/3d/incline_press.jpg',
+  tempo: { ecc: '3s', pause: '1s', con: '1s', peak: '1s', label: '3-1-1-1' },
+  breathing: 'Inspire na fase excêntrica (descida) e expire na fase concêntrica (força).',
+  pins: [
+    { num: 1, x: 48, y: 40, color: '#EF4444', target: 'kin-1', title: 'Músculo Primário' },
+    { num: 2, x: 40, y: 44, color: '#F59E0B', target: 'kin-2', title: 'Secundário' },
+    { num: 3, x: 52, y: 52, color: '#22C55E', target: 'kin-3', title: 'Estabilizador' }
+  ]
+};
+
+function safeMedia3d(ex) {
+  return (ex && ex.media3d && ex.media3d.image) ? ex.media3d : FALLBACK_MEDIA_3D;
+}
 
 let state = loadState();
 let currentTab = 'dashboard';
@@ -233,9 +248,10 @@ function renderDashboard() {
       <div class="dash-3d-strip">
         ${aw.exercises.map((item) => {
           const ex = getExerciseById(item.exerciseId);
+          const m3d = safeMedia3d(ex);
           return `
             <button class="dash-3d-tile" data-ex-guide="${ex.id}" title="Abrir Atlas 3D de ${esc(ex.name)}">
-              <img src="${ex.media3d.image}" alt="${esc(ex.name)}" loading="lazy" />
+              <img src="${m3d.image}" alt="${esc(ex.name)}" loading="lazy" />
               <span class="dash-3d-tile-tag">🔴 ${esc(MUSCLES[ex.muscle]?.label.split('/')[0].trim() || '3D')}</span>
               <span class="dash-3d-tile-name">${esc(ex.name)}</span>
             </button>
@@ -414,7 +430,7 @@ function renderWorkout() {
     ${aw.exercises.map((item, exIdx) => {
       const ex = getExerciseById(item.exerciseId);
       const k = ex.kinesiology;
-      const m3d = ex.media3d;
+      const m3d = safeMedia3d(ex);
       const prog = getProgressionSuggestion(ex.id, state.workoutHistory);
       let workIdx = 0;
 
@@ -863,7 +879,7 @@ function openSwapSheet(exIdx) {
 function openExerciseGuideSheet(exerciseId, speed = 1, activeTab = 'hd') {
   const ex = getExerciseById(exerciseId);
   const k = ex.kinesiology;
-  const m3d = ex.media3d;
+  const m3d = safeMedia3d(ex);
   disposeViewer3D('guide3DStage');
   guidePlayerState = { exerciseId: ex.id, speed, viewer: null, tab: activeTab };
 
@@ -1014,10 +1030,11 @@ function openLibrary3DSheet(muscleFilter = 'all') {
     <div class="lib3d-grid">
       ${list.map((base) => {
         const ex = getExerciseById(base.id);
+        const m3d = safeMedia3d(ex);
         return `
           <button class="lib3d-card" data-ex-guide="${ex.id}">
             <div class="lib3d-thumb">
-              <img src="${ex.media3d.image}" alt="${esc(ex.name)}" loading="lazy" />
+              <img src="${m3d.image}" alt="${esc(ex.name)}" loading="lazy" />
             </div>
             <div class="lib3d-body">
               <div class="lib3d-name">${esc(ex.name)}</div>
@@ -2011,8 +2028,14 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('./sw.js?v=4').then((reg) => reg.update()).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=5').then((reg) => reg.update()).catch(() => {});
 }
 
-// ---------- Boot ----------
-render();
+// ---------- Boot com Auto-Recuperação ----------
+try {
+  render();
+} catch (err) {
+  console.error('IronPulse boot recovery:', err);
+  state = resetDemoState();
+  render();
+}
