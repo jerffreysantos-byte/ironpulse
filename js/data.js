@@ -608,6 +608,183 @@ export const EXERCISES = [
     steps: ['Antebraços apoiados abaixo dos ombros.', 'Contraia abdômen e glúteos mantendo retroversão pélvica.', 'Respire curto mantendo tensão máxima (ou execute elevação de pernas).'],
     posture: ['Linha reta da cabeça aos calcanhares.', 'Não deixar o quadril cair.'],
     mistakes: ['Prender a respiração o tempo todo.', 'Subir o quadril como pirâmide.']
+  },
+
+  // ---- NOVAS MÁQUINAS REAIS DE ACADEMIA (CATÁLOGO COMPLETO 59 OPÇÕES) ----
+  {
+    id: 'supino_inclinado_maquina', name: 'Supino Inclinado Articulado (Máquina)', muscle: 'chest', subMuscle: 'upper_chest',
+    subLabel: 'Peitoral Superior', secondary: ['shoulders', 'triceps'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.90, defaultKg: 50, repRange: [8, 12], restSec: 90,
+    steps: ['Ajuste o banco com as alças na linha alta do peito.', 'Empurre convergindo sem tirar as costas do encosto.', 'Desça em 2–3s alongando o peitoral superior.'],
+    posture: ['Escápulas coladas no banco.', 'Ombros baixos.'], mistakes: ['Descolar os ombros no final.', 'Soltar o peso rápido.']
+  },
+  {
+    id: 'supino_declinado_maquina', name: 'Supino Declinado Máquina', muscle: 'chest', subMuscle: 'mid_chest',
+    subLabel: 'Peitoral Inferior', secondary: ['triceps'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.95, defaultKg: 60, repRange: [8, 12], restSec: 90,
+    steps: ['Regule o assento alto para empurrar levemente para baixo.', 'Contraia o peitoral inferior no final.', 'Retorne controlando o peso.'],
+    posture: ['Peito estufado.', 'Costas apoiadas.'], mistakes: ['Encolher os ombros.', 'Travar os cotovelos com tranco.']
+  },
+  {
+    id: 'crossover_polia_alta', name: 'Crossover na Polia Alta', muscle: 'chest', subMuscle: 'mid_chest',
+    subLabel: 'Peitoral Medial & Inferior', secondary: ['shoulders'], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.45, defaultKg: 20, repRange: [10, 15], restSec: 60,
+    steps: ['Polias no topo, dê um passo à frente.', 'Cruze as mãos à frente do umbigo mantendo cotovelos semiflexionados.', 'Segure 1s contraindo e abra devagar.'],
+    posture: ['Tronco inclinado ~15° e firme.', 'Sem dobrar os braços como supino.'], mistakes: ['Usar impulso com o corpo.', 'Abrir demais atrás da linha do ombro.']
+  },
+  {
+    id: 'puxada_triangulo', name: 'Puxada Fechada com Triângulo', muscle: 'back', subMuscle: 'lats_width',
+    subLabel: 'Dorsal Inferior & Largura', secondary: ['biceps'], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.95, defaultKg: 60, repRange: [8, 12], restSec: 90,
+    steps: ['Encaixe as coxas sob o apoio com pegada neutra no triângulo.', 'Puxe o triângulo até o alto do peito conduzindo pelos cotovelos.', 'Alongue totalmente no topo sem soltar a tensão.'],
+    posture: ['Peito aberto e leve inclinação para trás.', 'Ombros baixos.'], mistakes: ['Deitar demais para trás.', 'Puxar só com os braços.']
+  },
+  {
+    id: 'puxada_supinada', name: 'Puxada Supinada na Polia', muscle: 'back', subMuscle: 'lats_width',
+    subLabel: 'Dorsal & Bíceps', secondary: ['biceps'], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.95, defaultKg: 55, repRange: [8, 12], restSec: 90,
+    steps: ['Palmas voltadas para você na largura dos ombros.', 'Puxe os cotovelos rente às costelas até a barra tocar o peito.', 'Retorne lentamente.'],
+    posture: ['Coluna ereta.', 'Escápulas deprimidas.'], mistakes: ['Balançar o tronco.', 'Meia amplitude.']
+  },
+  {
+    id: 'remada_articulada_maquina', name: 'Remada Articulada Máquina', muscle: 'back', subMuscle: 'mid_back',
+    subLabel: 'Costas Completo (Máquina)', secondary: ['biceps'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.95, defaultKg: 60, repRange: [8, 12], restSec: 90,
+    steps: ['Apoie o peito no encosto e segure nas manoplas.', 'Puxe fechando as escápulas por 1 segundo.', 'Alongue bem à frente controlando a descida.'],
+    posture: ['Peito colado na almofada.', 'Sem levantar os ombros.'], mistakes: ['Descolar o peito do apoio.', 'Soltar o peso rápido.']
+  },
+  {
+    id: 'remada_cavalinho', name: 'Remada Cavalinho (T-Bar)', muscle: 'back', subMuscle: 'mid_back',
+    subLabel: 'Espessura das Costas', secondary: ['biceps', 'hamstrings'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.90, defaultKg: 50, repRange: [8, 12], restSec: 90,
+    steps: ['Apoie o peito (ou incline a 45° com coluna reta).', 'Puxe a carga fechando forte o meio das costas.', 'Desça alongando totalmente.'],
+    posture: ['Coluna neutra e abdômen firme.', 'Cotovelos apontando para trás.'], mistakes: ['Arredondar a lombar.', 'Dar tranco na saída.']
+  },
+  {
+    id: 'desenvolvimento_smith', name: 'Desenvolvimento no Smith', muscle: 'shoulders', subMuscle: 'front_delt',
+    subLabel: 'Deltoide Anterior & Medial', secondary: ['triceps'], equipment: 'Smith', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.95, defaultKg: 45, repRange: [8, 12], restSec: 90,
+    steps: ['Banco a 80° alinhado logo à frente do queixo.', 'Empurre a barra acima da cabeça sem travar os cotovelos.', 'Desça até a linha do queixo.'],
+    posture: ['Costas apoiadas no encosto.', 'Core contraído.'], mistakes: ['Arquear a lombar.', 'Descer pouco.']
+  },
+  {
+    id: 'elevacao_lateral_maquina', name: 'Elevação Lateral Máquina', muscle: 'shoulders', subMuscle: 'lateral_delt',
+    subLabel: 'Deltoide Lateral (Máquina)', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 1.00, defaultKg: 35, repRange: [12, 16], restSec: 60,
+    steps: ['Alinhe o eixo da máquina com os ombros.', 'Eleve os cotovelos lateralmente até a linha dos ombros.', 'Desça em 2–3s mantendo tensão.'],
+    posture: ['Trapézio relaxado.', 'Costas apoiadas.'], mistakes: ['Encolher o pescoço.', 'Jogar o tronco para trás.']
+  },
+  {
+    id: 'crucifixo_inverso_maquina', name: 'Crucifixo Inverso (Peck Deck)', muscle: 'shoulders', subMuscle: 'mid_back',
+    subLabel: 'Deltoide Posterior', secondary: ['back'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.70, defaultKg: 35, repRange: [12, 15], restSec: 60,
+    steps: ['Sente-se de frente para o encosto com braços paralelos ao chão.', 'Abra os braços para trás focando na parte traseira do ombro.', 'Retorne devagar sem bater as placas.'],
+    posture: ['Peito colado no banco.', 'Ombros baixos.'], mistakes: ['Fechar demais as escápulas usando só trapézio.', 'Usar peso exagerado.']
+  },
+  {
+    id: 'rosca_scott_maquina', name: 'Rosca Scott Máquina', muscle: 'biceps', subMuscle: 'biceps_long',
+    subLabel: 'Bíceps Braquial (Isolamento)', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.95, defaultKg: 35, repRange: [8, 12], restSec: 60,
+    steps: ['Apoie bem os braços no banco Scott com axilas encaixadas.', 'Flexione até contrair forte o bíceps.', 'Desça devagar quase estendendo sem dar tranco.'],
+    posture: ['Cotovelos fixos no apoio.', 'Ombros relaxados.'], mistakes: ['Levantar os cotovelos do banco.', 'Soltar o peso na descida.']
+  },
+  {
+    id: 'rosca_polia_baixa', name: 'Rosca Direta na Polia Baixa', muscle: 'biceps', subMuscle: 'biceps_long',
+    subLabel: 'Bíceps (Tensão Contínua)', secondary: [], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.90, defaultKg: 30, repRange: [10, 14], restSec: 60,
+    steps: ['Use barra reta ou W na polia baixa.', 'Flexione mantendo os cotovelos colados ao corpo.', 'Desça controlando toda a descida.'],
+    posture: ['Tronco imóvel.', 'Punhos neutros.'], mistakes: ['Balançar a lombar.', 'Jogar os cotovelos à frente.']
+  },
+  {
+    id: 'rosca_martelo_polia', name: 'Rosca Martelo na Polia (Corda)', muscle: 'biceps', subMuscle: 'brachialis',
+    subLabel: 'Braquial & Antebraço', secondary: [], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.85, defaultKg: 25, repRange: [10, 14], restSec: 60,
+    steps: ['Segure a corda na polia baixa com polegares para cima.', 'Suba contraindo bíceps e antebraço.', 'Desça em 2–3s.'],
+    posture: ['Cotovelos parados ao lado das costelas.', 'Abdômen firme.'], mistakes: ['Usar impulso do quadril.', 'Abrir a corda cedo demais.']
+  },
+  {
+    id: 'triceps_barra_polia', name: 'Tríceps Barra Reta / W na Polia', muscle: 'triceps', subMuscle: 'triceps_lat',
+    subLabel: 'Tríceps Lateral & Medial', secondary: [], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 1.05, defaultKg: 35, repRange: [10, 14], restSec: 60,
+    steps: ['Cotovelos colados ao tronco.', 'Empurre a barra até estender totalmente os cotovelos.', 'Retorne devagar até 90°.'],
+    posture: ['Ombros baixos e fixos.', 'Tronco estável.'], mistakes: ['Deitar em cima da barra.', 'Abrir os cotovelos.']
+  },
+  {
+    id: 'triceps_maquina_mergulho', name: 'Tríceps Máquina (Mergulho)', muscle: 'triceps', subMuscle: 'triceps_lat',
+    subLabel: 'Tríceps Completo (Máquina)', secondary: ['chest'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 1.20, defaultKg: 55, repRange: [8, 12], restSec: 75,
+    steps: ['Sente-se travando as pernas e segure nas manoplas laterais.', 'Empurre para baixo estendendo os cotovelos.', 'Suba devagar até 90°.'],
+    posture: ['Tronco ereto e ombros baixos.', 'Cotovelos apontando para trás.'], mistakes: ['Subir os ombros nas orelhas.', 'Fazer amplitude curta.']
+  },
+  {
+    id: 'agachamento_hack', name: 'Agachamento Hack 45° (Máquina)', muscle: 'quads', subMuscle: 'quads_compound',
+    subLabel: 'Quadríceps Pesado (Máquina)', secondary: ['glutes'], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 1.30, defaultKg: 100, repRange: [8, 12], restSec: 120,
+    steps: ['Encaixe ombros e lombar totalmente no encosto.', 'Desça o máximo mantendo calcanhares firmes na plataforma.', 'Empurre sem travar os joelhos no topo.'],
+    posture: ['Lombar colada no banco.', 'Joelhos alinhados com as pontas dos pés.'], mistakes: ['Levantar os calcanhares.', 'Meia descida.']
+  },
+  {
+    id: 'agachamento_smith', name: 'Agachamento no Smith', muscle: 'quads', subMuscle: 'quads_compound',
+    subLabel: 'Quadríceps & Glúteos', secondary: ['glutes'], equipment: 'Smith', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.95, defaultKg: 80, repRange: [8, 12], restSec: 120,
+    steps: ['Pés levemente à frente da linha da barra.', 'Desça controlando até quebrar a paralela.', 'Suba empurrando pelo pé inteiro.'],
+    posture: ['Peito alto e core travado.', 'Joelhos abertos.'], mistakes: ['Joelhos fechando para dentro.', 'Descer rápido demais.']
+  },
+  {
+    id: 'leg_press_horizontal', name: 'Leg Press Horizontal (Máquina)', muscle: 'quads', subMuscle: 'quads_compound',
+    subLabel: 'Quadríceps & Glúteos', secondary: ['glutes'], equipment: 'Máquina', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 1.50, defaultKg: 110, repRange: [10, 14], restSec: 90,
+    steps: ['Regule o assento para boa profundidade sem tirar o quadril.', 'Empurre a plataforma sem hiperestender os joelhos.', 'Retorne em 3 segundos.'],
+    posture: ['Lombar apoiada o tempo todo.', 'Pés na largura do quadril.'], mistakes: ['Bater as placas na volta.', 'Travar os joelhos.']
+  },
+  {
+    id: 'flexora_em_pe', name: 'Flexora em Pé Unilateral (Máquina)', muscle: 'hamstrings', subMuscle: 'hams_curl',
+    subLabel: 'Posterior de Coxa Unilateral', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.55, defaultKg: 25, repRange: [10, 14], restSec: 60,
+    steps: ['Apoie a coxa firme no encosto frontal.', 'Flexione o joelho trazendo o calcanhar para o glúteo.', 'Desça em 3s mantendo o quadril fixo.'],
+    posture: ['Quadril imóvel sem inclinar.', 'Tronco estável.'], mistakes: ['Chutar o peso usando impulso.', 'Arquear a lombar.']
+  },
+  {
+    id: 'cadeira_abdutora', name: 'Cadeira Abdutora (Máquina)', muscle: 'glutes', subMuscle: 'glutes_main',
+    subLabel: 'Glúteo Médio & Lateral', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.70, defaultKg: 55, repRange: [12, 16], restSec: 60,
+    steps: ['Sente-se firme com coluna neutra (ou leve inclinação à frente).', 'Abra as pernas ao máximo e segure 1 segundo.', 'Feche controladamente sem bater as placas.'],
+    posture: ['Quadril estável no banco.', 'Movimento controlado.'], mistakes: ['Fazer rápido demais quicando.', 'Usar impulso do tronco.']
+  },
+  {
+    id: 'cadeira_adutora', name: 'Cadeira Adutora (Máquina)', muscle: 'quads', subMuscle: 'quads_iso',
+    subLabel: 'Parte Interna da Coxa (Adutores)', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.70, defaultKg: 55, repRange: [12, 16], restSec: 60,
+    steps: ['Ajuste a abertura confortável para alongar a parte interna da coxa.', 'Feche as pernas contraindo 1s no centro.', 'Abra em 3 segundos com controle.'],
+    posture: ['Costas apoiadas no encosto.', 'Mãos firmes nas alças.'], mistakes: ['Soltar o peso na abertura.', 'Amplitude curta.']
+  },
+  {
+    id: 'gluteo_polia', name: 'Glúteo Coice na Polia Baixa', muscle: 'glutes', subMuscle: 'glutes_main',
+    subLabel: 'Glúteo Máximo (Isolamento)', secondary: ['hamstrings'], equipment: 'Polia', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 0.30, defaultKg: 15, repRange: [12, 15], restSec: 60,
+    steps: ['Prenda a tornozeleira na polia baixa e segure na torre.', 'Estenda a perna para trás contraindo forte o glúteo sem girar o quadril.', 'Volte devagar mantendo tensão.'],
+    posture: ['Lombar neutra, sem arquear.', 'Core travado.'], mistakes: ['Arquear a lombar jogando a perna alto demais.', 'Balançar o tronco.']
+  },
+  {
+    id: 'panturrilha_sentada', name: 'Panturrilha Sentada (Gêmeos Máquina)', muscle: 'calves', subMuscle: 'calves_main',
+    subLabel: 'Sóleo & Panturrilha', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood'],
+    loadRatio: 0.80, defaultKg: 45, repRange: [12, 18], restSec: 45,
+    steps: ['Apoie as almofadas sobre a ponta das coxas.', 'Desça o calcanhar ao máximo e pause 1s embaixo.', 'Suba ao topo contraindo forte por 1s.'],
+    posture: ['Coluna ereta.', 'Apoio na bola do pé.'], mistakes: ['Quicar rápido sem pausa.', 'Meia amplitude.']
+  },
+  {
+    id: 'panturrilha_leg', name: 'Panturrilha no Leg Press 45°', muscle: 'calves', subMuscle: 'calves_main',
+    subLabel: 'Gastrocnêmio Pesado', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 1.40, defaultKg: 100, repRange: [12, 18], restSec: 45,
+    steps: ['Apoie apenas a ponta dos pés na borda inferior da plataforma.', 'Alongue bem os calcanhares (pausa 1s) e empurre forte.', 'Mantenha microflexão fixa nos joelhos.'],
+    posture: ['Travas de segurança próximas.', 'Sem dobrar os joelhos.'], mistakes: ['Travar o joelho totalmente.', 'Quicar o peso.']
+  },
+  {
+    id: 'abdominal_maquina', name: 'Abdominal Máquina Sentado', muscle: 'abs', subMuscle: 'abs_main',
+    subLabel: 'Reto Abdominal (Máquina)', secondary: [], equipment: 'Máquina', gyms: ['full', 'neighborhood', 'condo'],
+    loadRatio: 1.00, defaultKg: 40, repRange: [12, 16], restSec: 45,
+    steps: ['Encaixe os pés e segure nas alças superiores.', 'Enrole o tronco para baixo soltando todo o ar.', 'Retorne lentamente mantendo tensão no abdômen.'],
+    posture: ['Quadril fixo no assento.', 'Foco em aproximar costelas da pelve.'], mistakes: ['Puxar com os braços.', 'Soltar as placas batendo.']
   }
 ];
 
@@ -1335,6 +1512,33 @@ export const EXERCISE_3D_BY_ID = {
       { num: 3, x: 51, y: 80, color: '#22C55E', target: 'kin-3', title: 'Pausa 1s no Alongamento' }
     ]
   },
+
+  // Mapeamentos das novas máquinas adicionadas (59 exercícios no total)
+  supino_inclinado_maquina: { image: './assets/3d/incline_press.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 0, label: '3-1-1-0' }, breathing: 'Inspire descendo; expire empurrando.', pins: [] },
+  supino_declinado_maquina: { image: './assets/3d/flat_bench.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire empurrando; inspire na volta.', pins: [] },
+  crossover_polia_alta:     { image: './assets/3d/cable_fly.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire fechando no centro; inspire abrindo.', pins: [] },
+  puxada_triangulo:         { image: './assets/3d/lat_pulldown.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire puxando ao peito; inspire alongando.', pins: [] },
+  puxada_supinada:          { image: './assets/3d/lat_pulldown.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire puxando; inspire subindo.', pins: [] },
+  remada_articulada_maquina:{ image: './assets/3d/seated_row.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire fechando as escápulas; inspire alongando.', pins: [] },
+  remada_cavalinho:         { image: './assets/3d/bent_row.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire remando; inspire descendo.', pins: [] },
+  desenvolvimento_smith:    { image: './assets/3d/shoulder_press.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 0, label: '3-0-1-0' }, breathing: 'Inspire descendo; expire empurrando.', pins: [] },
+  elevacao_lateral_maquina: { image: './assets/3d/lateral_raise.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire elevando; inspire controlando.', pins: [] },
+  crucifixo_inverso_maquina:{ image: './assets/3d/seated_row.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire abrindo para trás; inspire fechando.', pins: [] },
+  rosca_scott_maquina:      { image: './assets/3d/bicep_curl.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire subindo; inspire descendo.', pins: [] },
+  rosca_polia_baixa:        { image: './assets/3d/bicep_curl.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire flexionando; inspire controlando.', pins: [] },
+  rosca_martelo_polia:      { image: './assets/3d/hammer_curl.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire subindo; inspire descendo.', pins: [] },
+  triceps_barra_polia:      { image: './assets/3d/triceps_pushdown.jpg', tempo: { ecc: 2, pause: 0, con: 1, peak: 1, label: '2-0-1-1' }, breathing: 'Expire estendendo; inspire retornando.', pins: [] },
+  triceps_maquina_mergulho: { image: './assets/3d/triceps_pushdown.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire empurrando para baixo; inspire subindo.', pins: [] },
+  agachamento_hack:         { image: './assets/3d/barbell_squat.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 0, label: '3-1-1-0' }, breathing: 'Inspire descendo; expire empurrando.', pins: [] },
+  agachamento_smith:        { image: './assets/3d/barbell_squat.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 0, label: '3-1-1-0' }, breathing: 'Inspire travando o core; expire subindo.', pins: [] },
+  leg_press_horizontal:     { image: './assets/3d/leg_press.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 0, label: '3-1-1-0' }, breathing: 'Inspire descendo; expire empurrando.', pins: [] },
+  flexora_em_pe:            { image: './assets/3d/leg_curl.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire flexionando; inspire alongando.', pins: [] },
+  cadeira_abdutora:         { image: './assets/3d/hip_thrust.jpg', tempo: { ecc: 2, pause: 0, con: 1, peak: 1, label: '2-0-1-1' }, breathing: 'Expire abrindo; inspire fechando.', pins: [] },
+  cadeira_adutora:          { image: './assets/3d/leg_press.jpg', tempo: { ecc: 3, pause: 0, con: 1, peak: 1, label: '3-0-1-1' }, breathing: 'Expire fechando; inspire abrindo.', pins: [] },
+  gluteo_polia:             { image: './assets/3d/hip_thrust.jpg', tempo: { ecc: 2, pause: 0, con: 1, peak: 1, label: '2-0-1-1' }, breathing: 'Expire estendendo atrás; inspire retornando.', pins: [] },
+  panturrilha_sentada:      { image: './assets/3d/calf_raise.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 1, label: '3-1-1-1' }, breathing: 'Pause 1s embaixo; expire subindo.', pins: [] },
+  panturrilha_leg:          { image: './assets/3d/calf_raise.jpg', tempo: { ecc: 3, pause: 1, con: 1, peak: 1, label: '3-1-1-1' }, breathing: 'Pause 1s alongando; expire empurrando.', pins: [] },
+  abdominal_maquina:        { image: './assets/3d/ab_crunch.jpg', tempo: { ecc: 2, pause: 0, con: 1, peak: 1, label: '2-0-1-1' }, breathing: 'Solte todo o ar enrolando; inspire voltando.', pins: [] },
 
   // ---- ABDÔMEN & CORE ----
   abdominal_cabo_crunch: {

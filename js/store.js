@@ -1,7 +1,7 @@
 // ============================================================================
 // IRONPULSE — Persistência LocalStorage + Dados Iniciais Realistas (Demo MVP)
 // ============================================================================
-import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=8';
+import { buildWorkoutPlanForDay, getProgressionSuggestion } from './engine.js?v=9';
 
 const STORAGE_KEY = 'ironpulse_mvp_state_v6';
 
